@@ -1,0 +1,5 @@
+version: 1
+steps:
+  - id: only_step
+    type: display
+    message: "No top-level name field."

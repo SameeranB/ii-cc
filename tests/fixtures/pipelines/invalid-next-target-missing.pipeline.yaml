@@ -1,0 +1,10 @@
+name: bad-next
+version: 1
+steps:
+  - id: first
+    type: display
+    message: "jumps to a step that does not exist"
+    next: nowhere
+  - id: second
+    type: display
+    message: "unreachable"

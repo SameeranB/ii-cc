@@ -1,0 +1,6 @@
+name: bad-type
+version: 1
+steps:
+  - id: bogus
+    type: wizard
+    prompt: "not a real type"

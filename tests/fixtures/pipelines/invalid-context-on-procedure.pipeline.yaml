@@ -1,0 +1,9 @@
+name: bad-context
+version: 1
+steps:
+  - id: script
+    type: procedure
+    procedure: lint
+    args: "."
+    context:
+      allowed-tools: [Read]

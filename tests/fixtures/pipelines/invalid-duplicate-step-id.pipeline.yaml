@@ -1,0 +1,9 @@
+name: dup-id
+version: 1
+steps:
+  - id: step_a
+    type: display
+    message: "first"
+  - id: step_a
+    type: display
+    message: "second — duplicate id"
