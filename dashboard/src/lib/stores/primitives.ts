@@ -1,0 +1,55 @@
+import { writable } from 'svelte/store';
+import type { Primitive, PrimitiveDelta } from '$lib/types.js';
+
+export type { Primitive, PrimitiveDelta };
+
+export const primitives = writable<Primitive[]>([]);
+export const lastUpdatedId = writable<string | null>(null);
+
+let eventSource: EventSource | null = null;
+
+export function initPrimitives(initial: Primitive[]) {
+	primitives.set(initial);
+}
+
+export function connectSSE() {
+	if (eventSource) return;
+
+	eventSource = new EventSource('/api/events');
+
+	eventSource.onmessage = (e) => {
+		try {
+			const delta: PrimitiveDelta = JSON.parse(e.data);
+			if (delta.type === 'add' || delta.type === 'change') {
+				primitives.update((list) => {
+					const idx = list.findIndex((p) => p.id === delta.primitive.id);
+					if (idx === -1) {
+						return [...list, delta.primitive];
+					}
+					const next = [...list];
+					next[idx] = delta.primitive;
+					return next;
+				});
+				lastUpdatedId.set(delta.primitive.id);
+				// Clear highlight after 1.5s
+				setTimeout(() => lastUpdatedId.set(null), 1500);
+			} else if (delta.type === 'remove') {
+				primitives.update((list) => list.filter((p) => p.id !== delta.primitive.id));
+			}
+		} catch {
+			// ignore malformed events
+		}
+	};
+
+	eventSource.onerror = () => {
+		// Reconnect after 3 seconds on error
+		eventSource?.close();
+		eventSource = null;
+		setTimeout(connectSSE, 3000);
+	};
+}
+
+export function disconnectSSE() {
+	eventSource?.close();
+	eventSource = null;
+}

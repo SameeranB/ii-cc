@@ -10,3 +10,5 @@ Replace this body with the real system prompt. Subagents run in their own
 context window, so brief them fully: goal, inputs, expected output format,
 and any constraints. Return a concise summary — the parent agent sees only
 your final message.
+
+Example

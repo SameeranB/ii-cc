@@ -1,8 +1,8 @@
 {
   "name": "ii",
-  "version": "0.1.0",
-  "description": "TODO: describe the ii plugin",
+  "version": "0.2.0",
+  "description": "Authoring and tuning toolkit for Claude Code plugin primitives",
   "author": { "name": "caronex" },
   "license": "MIT",
-  "keywords": []
+  "keywords": ["claude-code", "plugins", "skills", "authoring"]
 }

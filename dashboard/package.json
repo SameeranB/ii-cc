@@ -1,0 +1,32 @@
+{
+  "name": "dashboard",
+  "version": "1.0.0",
+  "description": "A SvelteKit browser dashboard for the [ii](https://github.com/caronex/ii) Claude Code plugin. Reads all Claude Code primitives (commands, agents, skills, hooks, MCP servers, procedures, Agent.md) from the current project and all enabled plugins, grouped by type with live file-watching.",
+  "main": "svelte.config.js",
+  "scripts": {
+    "dev": "vite dev",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "devDependencies": {
+    "@sveltejs/adapter-node": "^5.5.4",
+    "@sveltejs/kit": "^2.57.1",
+    "@tailwindcss/vite": "^4.2.2",
+    "@types/node": "^25.6.0",
+    "daisyui": "^5.5.19",
+    "svelte": "^5.55.3",
+    "tailwindcss": "^4.2.2",
+    "typescript": "^6.0.2",
+    "vite": "^8.0.8"
+  },
+  "dependencies": {
+    "chokidar": "^5.0.0",
+    "gray-matter": "^4.0.3",
+    "marked": "^18.0.0",
+    "shiki": "^4.0.2"
+  }
+}

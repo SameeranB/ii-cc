@@ -1,0 +1,14 @@
+{
+	"/": [
+		"src/routes/+page.server.ts"
+	],
+	"/api/events": [
+		"src/routes/api/events/+server.ts"
+	],
+	"/api/primitives": [
+		"src/routes/api/primitives/+server.ts"
+	],
+	"/api/primitives/[...key]": [
+		"src/routes/api/primitives/[...key]/+server.ts"
+	]
+}
