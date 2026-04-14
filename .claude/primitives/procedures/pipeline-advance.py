@@ -122,8 +122,6 @@ PASSTHROUGH_VARS = {"CLAUDE_PROJECT_DIR", "CLAUDE_PLUGIN_ROOT", "CLAUDE_PLUGIN_D
 
 def interpolate(text: str, pipeline: dict[str, Any], state: dict[str, Any]) -> str:
     """Resolve ${VAR} expressions in text."""
-    if not isinstance(text, str):
-        return text
 
     step_state: dict[str, Any] = state.get("state", {})
 
@@ -265,7 +263,6 @@ def eval_when(expr: Any, step_state: dict[str, Any]) -> bool:
 
 def run_verify(
     step: dict[str, Any],
-    pipeline: dict[str, Any],
     state: dict[str, Any],
     exit_code: int,
 ) -> list[dict[str, Any]]:
@@ -457,8 +454,6 @@ def cmd_init(args: argparse.Namespace) -> None:
 
 def cmd_advance(args: argparse.Namespace) -> None:
     session_id = args.session
-    tool_name = args.tool_name
-    tool_input_file = args.tool_input_file
     tool_response_file = args.tool_response_file
 
     state = load_state(session_id)
@@ -480,7 +475,7 @@ def cmd_advance(args: argparse.Namespace) -> None:
     exit_code, answer = extract_outcome(current_step, tool_response)
 
     # Run verify
-    verify_results = run_verify(current_step, pipeline, state, exit_code)
+    verify_results = run_verify(current_step, state, exit_code)
     all_verify_ok = all(r["exit"] == 0 for r in verify_results)
 
     # Determine success
@@ -507,7 +502,7 @@ def cmd_advance(args: argparse.Namespace) -> None:
         state["completed_at"] = datetime.now(timezone.utc).isoformat()
         state["status"] = "failed"
         save_state(session_id, state)
-        emit_done(False, f"Pipeline {state['pipeline']} failed: cycle_exceeded after {state['steps_executed']} steps.")
+        emit_done(f"Pipeline {state['pipeline']} failed: cycle_exceeded after {state['steps_executed']} steps.")
         return
 
     # Handle failure
@@ -538,7 +533,7 @@ def cmd_advance(args: argparse.Namespace) -> None:
             state["status"] = "failed"
             save_state(session_id, state)
             retries = state["retry_counts"].get(current_step_id, 0)
-            emit_done(False, f"Pipeline {state['pipeline']} failed at step {current_step_id!r} after {retries} retries.")
+            emit_done(f"Pipeline {state['pipeline']} failed at step {current_step_id!r} after {retries} retries.")
             return
     else:
         # Success: advance to next step
@@ -557,7 +552,7 @@ def cmd_advance(args: argparse.Namespace) -> None:
         state["status"] = "completed"
         save_state(session_id, state)
         total_retries = sum(state.get("retry_counts", {}).values())
-        emit_done(True, f"Pipeline {state['pipeline']} completed. {state['steps_executed']} steps, {total_retries} retries.")
+        emit_done(f"Pipeline {state['pipeline']} completed. {state['steps_executed']} steps, {total_retries} retries.")
         return
 
     # Find next step
@@ -584,7 +579,7 @@ def cmd_advance(args: argparse.Namespace) -> None:
         state["status"] = "completed"
         save_state(session_id, state)
         total_retries = sum(state.get("retry_counts", {}).values())
-        emit_done(True, f"Pipeline {state['pipeline']} completed (remaining steps skipped). {state['steps_executed']} steps, {total_retries} retries.")
+        emit_done(f"Pipeline {state['pipeline']} completed (remaining steps skipped). {state['steps_executed']} steps, {total_retries} retries.")
         return
 
     # Update state with next step
@@ -606,7 +601,7 @@ def cmd_advance(args: argparse.Namespace) -> None:
     print("</dispatch>")
 
 
-def emit_done(success: bool, summary: str) -> None:
+def emit_done(summary: str) -> None:
     blob = {"done": True, "summary": summary}
     print("<dispatch>")
     print(json.dumps(blob, indent=2))
