@@ -1,0 +1,135 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/caronex/ii/schemas/pipeline.schema.json",
+  "title": "ii Pipeline",
+  "description": "Structural schema for .ii/pipelines/<name>.pipeline.yaml files. Derived from docs/superpowers/specs/2026-04-14-ii-pipeline-schema-design.md.",
+  "type": "object",
+  "required": ["name", "version", "steps"],
+  "additionalProperties": false,
+  "properties": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$",
+      "description": "Pipeline identifier; must match the filename stem."
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "description": { "type": "string" },
+    "maxSteps": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 50
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/step" }
+    }
+  },
+  "$defs": {
+    "step": {
+      "type": "object",
+      "required": ["id", "type"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z_][a-z0-9_]*$"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["procedure", "subagent", "skill", "command", "input", "display"]
+        },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "condition": { "type": "string" },
+        "next": { "type": "string" },
+        "on_fail": { "type": "string" },
+        "maxRetries": { "type": "integer", "minimum": 0 },
+
+        "procedure": { "type": "string" },
+        "args": { "type": "string" },
+
+        "subagent": { "type": "string" },
+        "skill": { "type": "string" },
+        "prompt": { "type": "string" },
+        "outputs": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "context": { "$ref": "#/$defs/contextBlock" },
+
+        "command": { "type": "string" },
+
+        "kind": { "type": "string", "enum": ["text", "select"] },
+        "key": { "type": "string" },
+        "message": { "type": "string" },
+        "options": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "default": { "type": "string" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "type": { "const": "procedure" } }, "required": ["type"] },
+          "then": { "required": ["procedure"] }
+        },
+        {
+          "if": { "properties": { "type": { "const": "subagent" } }, "required": ["type"] },
+          "then": { "required": ["subagent", "prompt"] }
+        },
+        {
+          "if": { "properties": { "type": { "const": "skill" } }, "required": ["type"] },
+          "then": { "required": ["skill", "prompt"] }
+        },
+        {
+          "if": { "properties": { "type": { "const": "command" } }, "required": ["type"] },
+          "then": { "required": ["command"] }
+        },
+        {
+          "if": { "properties": { "type": { "const": "input" } }, "required": ["type"] },
+          "then": { "required": ["kind", "key", "message"] }
+        },
+        {
+          "if": {
+            "properties": { "type": { "const": "input" }, "kind": { "const": "select" } },
+            "required": ["type", "kind"]
+          },
+          "then": { "required": ["options"] }
+        },
+        {
+          "if": { "properties": { "type": { "const": "display" } }, "required": ["type"] },
+          "then": { "required": ["message"] }
+        },
+        {
+          "if": {
+            "properties": { "type": { "enum": ["procedure", "command", "input", "display"] } },
+            "required": ["type"]
+          },
+          "then": { "not": { "required": ["context"] } }
+        }
+      ]
+    },
+    "contextBlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "allowed-tools": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "paths": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "mcp": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    }
+  }
+}
