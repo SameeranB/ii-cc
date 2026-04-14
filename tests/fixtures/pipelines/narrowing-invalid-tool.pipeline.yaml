@@ -1,0 +1,11 @@
+name: narrowing-invalid-tool
+version: 2
+description: "Pipeline whose context.allowed-tools contains a tool not in the primitive."
+maxSteps: 10
+steps:
+  - id: parse
+    type: skill
+    skill: test-parser
+    prompt: "Parse input"
+    context:
+      allowed-tools: [Read, Write, Execute]

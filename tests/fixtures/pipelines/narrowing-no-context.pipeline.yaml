@@ -1,0 +1,14 @@
+name: narrowing-no-context
+version: 2
+description: "Pipeline with no context blocks — should pass."
+maxSteps: 10
+steps:
+  - id: parse
+    type: skill
+    skill: example
+    prompt: "Parse input"
+
+  - id: implement
+    type: subagent
+    subagent: example
+    prompt: "Implement the solution"

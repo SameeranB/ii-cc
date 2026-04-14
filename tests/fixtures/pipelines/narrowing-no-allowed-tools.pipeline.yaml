@@ -1,0 +1,11 @@
+name: narrowing-no-allowed-tools
+version: 2
+description: "Pipeline whose primitive has no allowed-tools frontmatter — any context.allowed-tools should pass."
+maxSteps: 10
+steps:
+  - id: flexible
+    type: skill
+    skill: test-flexible
+    prompt: "Do something flexible"
+    context:
+      allowed-tools: [Read, Write, Edit, Grep, Glob]
