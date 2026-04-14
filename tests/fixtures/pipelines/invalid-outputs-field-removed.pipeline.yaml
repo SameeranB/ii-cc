@@ -1,0 +1,8 @@
+name: bad-outputs
+version: 1
+steps:
+  - id: parse
+    type: skill
+    skill: ticket-parser
+    prompt: "Parse it"
+    outputs: [title, priority]

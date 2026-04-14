@@ -1,0 +1,7 @@
+name: bad-when-unknown
+version: 1
+steps:
+  - id: first
+    type: procedure
+    procedure: noop
+    when: { step: nope, success: true }

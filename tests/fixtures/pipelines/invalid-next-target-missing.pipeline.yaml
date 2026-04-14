@@ -2,9 +2,9 @@ name: bad-next
 version: 1
 steps:
   - id: first
-    type: display
-    message: "jumps to a step that does not exist"
+    type: procedure
+    procedure: noop
     next: nowhere
   - id: second
-    type: display
-    message: "unreachable"
+    type: procedure
+    procedure: noop

@@ -1,28 +1,30 @@
 name: all-step-types
 version: 2
-description: "Exercises every step type and the context block."
+description: "Exercises every step type, verify, context, and when."
 maxSteps: 20
 steps:
   - id: ctx
     type: procedure
     procedure: context-builder
     args: "."
+    verify: [check-something]
 
   - id: parse
     type: skill
     skill: ticket-parser
     prompt: "Parse ${ARGUMENTS}"
-    outputs: [title, priority]
+    context:
+      allowed-tools: [Read, Grep]
+      paths: [src/, tests/]
+    verify: [check-parse-output]
 
   - id: implement
     type: subagent
     subagent: implementer
-    prompt: "Implement ${steps.parse.title}"
+    prompt: "Implement the parsed ticket."
     context:
       allowed-tools: [Read, Edit]
       paths: [src/, tests/]
-      mcp: []
-    outputs: [files_changed]
     maxRetries: 2
     on_fail: error_fixer
 
@@ -35,8 +37,13 @@ steps:
   - id: create_spec
     type: command
     command: /spec:create
-    args: "${steps.parse.title}"
-    condition: '${steps.ctx.exit_code} == "0"'
+    args: "new spec"
+    when:
+      all:
+        - { step: ctx, success: true }
+        - any:
+            - { step: parse, success: true }
+            - { step: implement, success: true }
 
   - id: confirm
     type: input
@@ -46,6 +53,7 @@ steps:
     options: ["yes", "no"]
     default: "yes"
 
-  - id: done
-    type: display
-    message: "Pipeline finished."
+  - id: finalize
+    type: procedure
+    procedure: finalize
+    when: { step: confirm, answer: "yes" }

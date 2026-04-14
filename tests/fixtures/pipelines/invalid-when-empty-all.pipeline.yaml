@@ -1,0 +1,11 @@
+name: bad-when-empty
+version: 1
+steps:
+  - id: first
+    type: procedure
+    procedure: noop
+  - id: second
+    type: procedure
+    procedure: noop
+    when:
+      all: []

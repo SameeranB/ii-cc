@@ -2,5 +2,5 @@ name: minimal
 version: 1
 steps:
   - id: only_step
-    type: display
-    message: "Hello from the minimal pipeline."
+    type: procedure
+    procedure: noop
