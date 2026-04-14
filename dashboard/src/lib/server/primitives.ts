@@ -105,11 +105,23 @@ function scanScope(sr: ScopeRoot): Primitive[] {
 		primitiveBase = root; // plugin root
 	}
 
-	// --- commands/*.md ---
+	// --- commands/**/*.md (recursive — supports subdirectory grouping like commands/pipelines/) ---
 	const commandsDir = join(primitiveBase, 'commands');
-	for (const f of glob(commandsDir, /\.md$/)) {
-		const p = parse(f, 'command');
-		if (p) results.push(p);
+	if (existsSync(commandsDir)) {
+		const walkCommands = (dir: string) => {
+			try {
+				for (const entry of readdirSync(dir, { withFileTypes: true })) {
+					const full = join(dir, entry.name);
+					if (entry.isDirectory()) {
+						walkCommands(full);
+					} else if (entry.isFile() && entry.name.endsWith('.md')) {
+						const p = parse(full, 'command');
+						if (p) results.push(p);
+					}
+				}
+			} catch { /* skip */ }
+		};
+		walkCommands(commandsDir);
 	}
 
 	// --- agents/*.md ---
