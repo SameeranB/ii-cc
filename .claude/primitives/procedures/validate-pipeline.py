@@ -46,6 +46,37 @@ def die_invalid(msg: str) -> NoReturn:
     sys.exit(2)
 
 
+def walk_when(
+    expr: object,
+    step_id: str,
+    prior_ids: set[str],
+    input_step_ids: set[str],
+) -> None:
+    if not isinstance(expr, dict):
+        return
+    if "all" in expr and isinstance(expr["all"], list):
+        for sub in expr["all"]:
+            walk_when(sub, step_id, prior_ids, input_step_ids)
+        return
+    if "any" in expr and isinstance(expr["any"], list):
+        for sub in expr["any"]:
+            walk_when(sub, step_id, prior_ids, input_step_ids)
+        return
+    if "not" in expr:
+        walk_when(expr["not"], step_id, prior_ids, input_step_ids)
+        return
+    if "step" in expr:
+        target = expr["step"]
+        if target not in prior_ids:
+            die_invalid(
+                f"step {step_id!r}: when references unknown or forward step {target!r}"
+            )
+        if "answer" in expr and target not in input_step_ids:
+            die_invalid(
+                f"step {step_id!r}: when.answer references non-input step {target!r}"
+            )
+
+
 def find_schema() -> Path:
     root_env = os.environ.get("CLAUDE_PLUGIN_ROOT")
     if root_env:
@@ -114,6 +145,15 @@ def main() -> None:
         onf = step.get("on_fail")
         if onf is not None and onf != "self" and onf not in valid_targets:
             die_invalid(f"step {sid!r}: on_fail target {onf!r} does not exist")
+
+    input_step_ids = {s.get("id") for s in steps if s.get("type") == "input"}
+    prior_ids: set[str] = set()
+    for step in steps:
+        sid = step.get("id")
+        expr = step.get("when")
+        if expr is not None:
+            walk_when(expr, sid, prior_ids, input_step_ids)
+        prior_ids.add(sid)
 
     stem = path.name
     if stem.endswith(".pipeline.yaml"):
