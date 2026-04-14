@@ -57,7 +57,6 @@ def find_schema() -> Path:
     if candidate.exists():
         return candidate
     die_internal(f"could not locate pipeline.schema.json (tried {candidate})")
-    raise SystemExit(1)  # unreachable
 
 
 def main() -> None:
