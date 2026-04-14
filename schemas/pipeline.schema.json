@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/caronex/ii/schemas/pipeline.schema.json",
   "title": "ii Pipeline",
-  "description": "Structural schema for .ii/pipelines/<name>.pipeline.yaml files. Derived from docs/superpowers/specs/2026-04-14-ii-pipeline-schema-design.md.",
+  "description": "Structural schema for .ii/pipelines/<name>.pipeline.yaml files. Iteration 3: pipelines reference only primitives.",
   "type": "object",
   "required": ["name", "version", "steps"],
   "additionalProperties": false,
@@ -40,14 +40,19 @@
         },
         "type": {
           "type": "string",
-          "enum": ["procedure", "subagent", "skill", "command", "input", "display"]
+          "enum": ["procedure", "subagent", "skill", "command", "input"]
         },
         "name": { "type": "string" },
         "description": { "type": "string" },
-        "condition": { "type": "string" },
+        "when": { "$ref": "#/$defs/whenExpr" },
         "next": { "type": "string" },
         "on_fail": { "type": "string" },
         "maxRetries": { "type": "integer", "minimum": 0 },
+        "verify": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" }
+        },
 
         "procedure": { "type": "string" },
         "args": { "type": "string" },
@@ -55,10 +60,6 @@
         "subagent": { "type": "string" },
         "skill": { "type": "string" },
         "prompt": { "type": "string" },
-        "outputs": {
-          "type": "array",
-          "items": { "type": "string" }
-        },
         "context": { "$ref": "#/$defs/contextBlock" },
 
         "command": { "type": "string" },
@@ -68,6 +69,7 @@
         "message": { "type": "string" },
         "options": {
           "type": "array",
+          "minItems": 1,
           "items": { "type": "string" }
         },
         "default": { "type": "string" }
@@ -101,12 +103,8 @@
           "then": { "required": ["options"] }
         },
         {
-          "if": { "properties": { "type": { "const": "display" } }, "required": ["type"] },
-          "then": { "required": ["message"] }
-        },
-        {
           "if": {
-            "properties": { "type": { "enum": ["procedure", "command", "input", "display"] } },
+            "properties": { "type": { "enum": ["procedure", "command", "input"] } },
             "required": ["type"]
           },
           "then": { "not": { "required": ["context"] } }
@@ -124,12 +122,62 @@
         "paths": {
           "type": "array",
           "items": { "type": "string" }
-        },
-        "mcp": {
-          "type": "array",
-          "items": { "type": "string" }
         }
       }
+    },
+    "whenExpr": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["step", "success"],
+          "properties": {
+            "step": { "type": "string" },
+            "success": { "type": "boolean" }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["step", "answer"],
+          "properties": {
+            "step": { "type": "string" },
+            "answer": { "type": "string" }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["all"],
+          "properties": {
+            "all": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "$ref": "#/$defs/whenExpr" }
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["any"],
+          "properties": {
+            "any": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "$ref": "#/$defs/whenExpr" }
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["not"],
+          "properties": {
+            "not": { "$ref": "#/$defs/whenExpr" }
+          },
+          "additionalProperties": false
+        }
+      ]
     }
   }
 }
