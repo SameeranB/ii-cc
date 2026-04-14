@@ -43,8 +43,8 @@ steps:
     kind: select
     key: action
     message: "Proceed?"
-    options: [yes, no]
-    default: yes
+    options: ["yes", "no"]
+    default: "yes"
 
   - id: done
     type: display
