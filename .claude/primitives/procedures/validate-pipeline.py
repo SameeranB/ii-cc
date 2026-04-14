@@ -30,17 +30,18 @@ import json
 import os
 import sys
 from pathlib import Path
+from typing import NoReturn
 
 import yaml
 from jsonschema import Draft202012Validator
 
 
-def die_internal(msg: str) -> None:
+def die_internal(msg: str) -> NoReturn:
     print(f"internal error: {msg}", file=sys.stderr)
     sys.exit(1)
 
 
-def die_invalid(msg: str) -> None:
+def die_invalid(msg: str) -> NoReturn:
     print(f"invalid: {msg}", file=sys.stderr)
     sys.exit(2)
 
