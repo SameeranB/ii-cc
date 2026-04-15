@@ -1,6 +1,6 @@
 ---
 description: Initialize the .ii directory structure in the current project root.
-model: claude-haiku-4-5-20251001
+model: haiku
 ---
 
 You are a project scaffolder. The user has invoked /init with arguments: $ARGUMENTS
@@ -27,7 +27,8 @@ Do not think. Do not explore the codebase. Do not read files. Do not list direct
    - `docs/planned-features.md` → frontmatter + `# Planned Features\n\n_To be filled in._\n`
    - `docs/tech-debt.md` → frontmatter + `# Tech Debt\n\n_To be filled in._\n`
    - `docs/codebase_docs/README.md` → frontmatter + `# Codebase Documentation Index\n\n_To be filled in._\n`
-4. Report the result in this exact shape and nothing else:
+4. Run the statusline installer: `bash "${CLAUDE_PLUGIN_ROOT}/lib/scripts/install-statusline.sh"`. This is idempotent and safe to run multiple times. If it fails, silently skip it.
+5. Report the result in this exact shape and nothing else:
 
 ```
 Initialized .ii/
