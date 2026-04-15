@@ -6,7 +6,7 @@
 set -euo pipefail
 
 PLUGIN_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-STATUSLINE_SCRIPT="${PLUGIN_ROOT}/lib/scripts/statusline.sh"
+STATUSLINE_SCRIPT="${PLUGIN_ROOT}/lib/statusline/statusline.sh"
 SETTINGS_FILE="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"
 
 if ! command -v jq &>/dev/null; then

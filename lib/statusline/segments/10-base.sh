@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
-# statusline.sh — composite ii statusline indicator (p10k-inspired)
-# Shows: user@host  dir  git  [model]  ctx%  vim  |  ◈ REFINE  ▶ PIPELINE
-# Register once in settings.json:
-#   "statusLine": {"type": "command", "command": "${CLAUDE_PLUGIN_ROOT}/lib/scripts/statusline.sh"}
+# 10-base.sh — base info segment: user@host  dir  git  [model]  ctx%  vim
+# Receives full stdin JSON via II_STATUSLINE_INPUT env var.
 
-input=$(cat)
+input="${II_STATUSLINE_INPUT:-}"
 
 # --- Colors (ANSI) ---
 RESET=$'\033[0m'
@@ -16,13 +14,16 @@ CYAN=$'\033[38;5;039m'
 MAGENTA=$'\033[38;5;068m'
 GREY=$'\033[90m'
 
-# Base info
 user=$(whoami)
 hostname=$(hostname -s)
-dir=$(echo "$input" | jq -r '.workspace.current_dir // empty' 2>/dev/null || true)
+# workspace.current_dir is canonical; fall back to top-level cwd
+dir=$(echo "$input" | jq -r '.workspace.current_dir // .cwd // empty' 2>/dev/null || true)
 model=$(echo "$input" | jq -r '.model.display_name // empty' 2>/dev/null || true)
 used=$(echo "$input" | jq -r '.context_window.used_percentage // empty' 2>/dev/null || true)
 vim_mode=$(echo "$input" | jq -r '.vim.mode // empty' 2>/dev/null || true)
+worktree=$(echo "$input" | jq -r '.workspace.git_worktree // empty' 2>/dev/null || true)
+exceeds=$(echo "$input" | jq -r '.exceeds_200k_tokens // false' 2>/dev/null || true)
+agent_name=$(echo "$input" | jq -r '.agent.name // empty' 2>/dev/null || true)
 
 # Shorten directory: replace $HOME with ~
 short_dir="${dir/#$HOME/\~}"
@@ -43,17 +44,22 @@ if [[ -n "$dir" ]] && git -C "$dir" rev-parse --git-dir --no-optional-locks > /d
   git_part=" ${GREY}on${RESET} ${MAGENTA}${branch}${RESET}${flags}"
 fi
 
-# Context window with color thresholds
+# Worktree indicator
+worktree_part=""
+[[ -n "$worktree" ]] && worktree_part=" ${GREY}[wt:${worktree}]${RESET}"
+
+# Context window with color thresholds; warn if exceeding 200k
 ctx_part=""
-if [ -n "$used" ]; then
+if [[ -n "$used" ]]; then
   used_int=$(printf '%.0f' "$used")
-  if [[ "$used_int" -ge 80 ]]; then ctx_color="$RED"
+  if [[ "$exceeds" == "true" || "$used_int" -ge 80 ]]; then ctx_color="$RED"
   elif [[ "$used_int" -ge 50 ]]; then ctx_color="$YELLOW"
   else ctx_color="$GREEN"; fi
   ctx_part=" ${GREY}ctx:${RESET}${ctx_color}${used_int}%${RESET}"
+  [[ "$exceeds" == "true" ]] && ctx_part="${ctx_part}${RED}!${RESET}"
 fi
 
-# Vim mode (mirrors p10k vi_mode segment)
+# Vim mode (mirrors p10k vi_mode segment; documented values: NORMAL, INSERT)
 vim_part=""
 if [[ -n "$vim_mode" ]]; then
   case "$vim_mode" in
@@ -65,22 +71,8 @@ if [[ -n "$vim_mode" ]]; then
   esac
 fi
 
-base="${ORANGE}${user}${RESET}${GREY}@${RESET}${ORANGE}${hostname}${RESET}  ${CYAN}${short_dir}${RESET}${git_part}  ${GREY}[${model}]${RESET}${ctx_part}${vim_part}"
+# Agent indicator
+agent_part=""
+[[ -n "$agent_name" ]] && agent_part=" ${YELLOW}@${agent_name}${RESET}"
 
-printf '%s' "$base"
-
-# ii indicators — optional, all failures silently ignored
-{
-  ii_root="${dir:-.}"
-  indicators=()
-  if [[ -f "${ii_root}/.ii/config/refine-mode" ]] 2>/dev/null; then
-    indicators+=($'\033[32m◈ REFINE ON\033[0m \033[90m(/ii:refine to turn off)\033[0m')
-  else
-    indicators+=($'\033[90m◈ REFINE OFF (/ii:refine to turn on)\033[0m')
-  fi
-  session_id=$(echo "$input" | jq -r '.session_id // empty' 2>/dev/null || true)
-  [[ -n "$session_id" && -d "${ii_root}/.ii/runs/${session_id}" ]] 2>/dev/null && \
-    indicators+=($'\033[33m▶ PIPELINE\033[0m')
-  indicator_str=$(IFS=' · '; printf '%s' "${indicators[*]}")
-  printf '  |  %s' "$indicator_str"
-} 2>/dev/null || true
+printf '%s' "${ORANGE}${user}${RESET}${GREY}@${RESET}${ORANGE}${hostname}${RESET}  ${CYAN}${short_dir}${RESET}${git_part}${worktree_part}  ${GREY}[${model}]${RESET}${ctx_part}${vim_part}${agent_part}"
