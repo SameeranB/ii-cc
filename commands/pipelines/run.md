@@ -1,8 +1,7 @@
 ---
 description: Execute an ii pipeline from .ii/pipelines/<name>.pipeline.yaml
 argument-hint: <pipeline_name> [args...]
-model: claude-haiku-4-5-20251001
-effort: minimal
+model: Haiku
 disable-model-invocation: true
 allowed-tools:
   - Read
@@ -18,7 +17,7 @@ allowed-tools:
 
 ## Setup (executes before Haiku's first turn)
 
-!uv run ${CLAUDE_PLUGIN_ROOT}/.claude/primitives/procedures/check-pipeline-narrowing.py --pipeline .ii/pipelines/${1}.pipeline.yaml
+!PIPELINE_PATH=".ii/pipelines/${1}.pipeline.yaml"; [ -f "$PIPELINE_PATH" ] || PIPELINE_PATH="${CLAUDE_PLUGIN_ROOT}/pipelines/${1}.pipeline.yaml"; uv run ${CLAUDE_PLUGIN_ROOT}/.claude/primitives/procedures/check-pipeline-narrowing.py --pipeline "$PIPELINE_PATH"
 
 !uv run ${CLAUDE_PLUGIN_ROOT}/.claude/primitives/procedures/pipeline-advance.py --init --pipeline ${1} --args "${2:-}" --session ${CLAUDE_SESSION_ID}
 

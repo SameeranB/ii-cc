@@ -54,8 +54,21 @@ def die_invalid(msg: str) -> NoReturn:
 # Pipeline loading
 # ---------------------------------------------------------------------------
 
+def resolve_pipeline_path(name: str) -> Path:
+    """Return the pipeline file path, checking project-local first then plugin-packaged."""
+    local = Path(f".ii/pipelines/{name}.pipeline.yaml")
+    if local.exists():
+        return local
+    plugin_root = os.environ.get("CLAUDE_PLUGIN_ROOT", "")
+    if plugin_root:
+        packaged = Path(plugin_root) / "pipelines" / f"{name}.pipeline.yaml"
+        if packaged.exists():
+            return packaged
+    die_internal(f"pipeline not found: '{name}' (checked .ii/pipelines/ and $CLAUDE_PLUGIN_ROOT/pipelines/)")
+
+
 def load_pipeline(name: str) -> dict[str, Any]:
-    path = Path(f".ii/pipelines/{name}.pipeline.yaml")
+    path = resolve_pipeline_path(name)
     if not path.exists():
         die_internal(f"pipeline file not found: {path}")
     try:
