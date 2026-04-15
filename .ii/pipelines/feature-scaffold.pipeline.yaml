@@ -1,0 +1,79 @@
+name: feature-scaffold
+version: 1
+description: "Scaffold a new feature from a ticket — parse, spec, implement, lint, commit"
+maxSteps: 30
+
+steps:
+  - id: context_builder
+    type: procedure
+    procedure: context-builder
+    args: "."
+    verify:
+      - context-file-exists
+
+  - id: parse_ticket
+    type: skill
+    skill: ticket-parser
+    prompt: "Parse ${ARGUMENTS} into structured fields and write .ii/tickets/${ARGUMENTS}.json."
+    verify:
+      - ticket-json-written
+
+  - id: spec_exists
+    type: procedure
+    procedure: check-spec-exists
+    args: "${ARGUMENTS}"
+
+  - id: create_spec
+    type: command
+    command: /spec:create
+    args: "${ARGUMENTS}"
+    when: { step: spec_exists, success: false }
+
+  - id: spec_writer
+    type: subagent
+    subagent: spec-writer
+    prompt: "Write spec for ${ARGUMENTS}"
+    when: { step: spec_exists, success: true }
+    verify:
+      - spec-file-written
+
+  - id: implementer
+    type: subagent
+    subagent: implementer
+    prompt: |
+      Implement ${ARGUMENTS}.
+      Ticket at .ii/tickets/${ARGUMENTS}.json.
+    context:
+      paths: [src/, tests/]
+    verify:
+      - files-changed
+
+  - id: lint_check
+    type: procedure
+    procedure: lint
+    args: "."
+
+  - id: confirm_commit
+    type: input
+    kind: select
+    key: commit_decision
+    message: "Lint passed. Commit?"
+    options: ["yes", "no"]
+    default: "yes"
+    when: { step: lint_check, success: true }
+
+  - id: error_fixer
+    type: subagent
+    subagent: error-fixer
+    prompt: "Fix lint errors. See stderr at /tmp/ii-run-${CLAUDE_SESSION_ID}/lint_check.stderr."
+    when: { step: lint_check, success: false }
+    next: implementer
+
+  - id: git_commit
+    type: procedure
+    procedure: git-commit
+    args: "feat: ${ARGUMENTS}"
+    when:
+      all:
+        - { step: lint_check, success: true }
+        - { step: confirm_commit, answer: "yes" }

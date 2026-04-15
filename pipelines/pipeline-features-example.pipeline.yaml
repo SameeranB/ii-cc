@@ -1,0 +1,132 @@
+name: pipeline-features-example
+version: 1
+description: "Example pipeline that exercises every schema feature: all step types, when operators, context narrowing, verify, on_fail, maxRetries, next, and built-ins."
+maxSteps: 40
+
+steps:
+  # ── Step 1: procedure ────────────────────────────────────────────────────────
+  # Demonstrates: type=procedure, args with built-in vars, verify list
+  - id: list_primitives
+    type: procedure
+    procedure: list-primitives
+    args: "${CLAUDE_PROJECT_DIR}"
+    description: "Enumerate all primitives in the project. Used as a pre-flight check."
+    verify:
+      - validate-pipeline
+
+  # ── Step 2: input (text) ─────────────────────────────────────────────────────
+  # Demonstrates: type=input kind=text, key, default, message
+  - id: user_goal
+    type: input
+    kind: text
+    key: goal
+    message: "What goal should the example subagent pursue? (leave blank to use default)"
+    default: "summarize the ii pipeline schema"
+
+  # ── Step 3: input (select) ───────────────────────────────────────────────────
+  # Demonstrates: type=input kind=select, options list, answer referenced downstream
+  - id: effort_choice
+    type: input
+    kind: select
+    message: "Select effort level for the skill step:"
+    key: effort
+    options: [low, medium, high]
+    default: medium
+
+  # ── Step 4: skill ────────────────────────────────────────────────────────────
+  # Demonstrates: type=skill, prompt with step-answer interpolation, context narrowing,
+  #               when with answer leaf, verify
+  - id: run_skill
+    type: skill
+    skill: example
+    prompt: |
+      Effort level selected: ${steps.effort_choice.answer}.
+      Goal: ${steps.user_goal.answer}.
+      Pipeline: ${II_PIPELINE_NAME} v${II_PIPELINE_VERSION}.
+      Run the example skill with the above context.
+    context:
+      allowed-tools: [Read, Grep]
+      paths: [docs/, .ii/]
+    when:
+      any:
+        - { step: effort_choice, answer: "medium" }
+        - { step: effort_choice, answer: "high" }
+    verify:
+      - validate-pipeline
+
+  # ── Step 5: skill (low-effort path) ──────────────────────────────────────────
+  # Demonstrates: when with answer leaf on a different branch, skill with no context block
+  - id: run_skill_low
+    type: skill
+    skill: example
+    prompt: "Low-effort run. Goal: ${steps.user_goal.answer}."
+    when: { step: effort_choice, answer: "low" }
+
+  # ── Step 6: subagent ─────────────────────────────────────────────────────────
+  # Demonstrates: type=subagent, context narrowing with allowed-tools + paths,
+  #               prompt with multiple built-in vars, verify, maxRetries, on_fail
+  - id: run_subagent
+    type: subagent
+    subagent: example
+    prompt: |
+      Project dir: ${CLAUDE_PROJECT_DIR}
+      Pipeline dir: ${II_PIPELINE_DIR}
+      Session: ${CLAUDE_SESSION_ID}
+      Goal from user: ${steps.user_goal.answer}
+      Read .ii/pipelines/pipeline-features-example.pipeline.yaml and confirm you can see it.
+    context:
+      allowed-tools: [Read]
+      paths: [.ii/pipelines/]
+    verify:
+      - validate-pipeline
+    maxRetries: 1
+    on_fail: handle_subagent_fail
+
+  # ── Step 7: subagent failure handler ─────────────────────────────────────────
+  # Demonstrates: on_fail target step, next override to jump past normal flow,
+  #               when with not operator
+  - id: handle_subagent_fail
+    type: subagent
+    subagent: example
+    prompt: "The previous subagent step failed. Diagnose and report what went wrong."
+    when:
+      not: { step: run_subagent, success: true }
+    next: validate_pipeline_step
+
+  # ── Step 8: command ───────────────────────────────────────────────────────────
+  # Demonstrates: type=command, args with ARGUMENTS built-in,
+  #               when with all operator (success + answer leaves combined)
+  - id: validate_pipeline_step
+    type: command
+    command: /example
+    args: "${ARGUMENTS}"
+    when:
+      all:
+        - { step: run_subagent, success: true }
+        - { step: effort_choice, answer: "high" }
+
+  # ── Step 9: procedure with condition on prior success ─────────────────────────
+  # Demonstrates: when with success leaf (false branch), name field, description
+  - id: fallback_validate
+    type: procedure
+    name: "Fallback validation"
+    description: "Runs validate-pipeline when the command step was skipped."
+    procedure: validate-pipeline
+    args: "${II_PIPELINE_DIR}/pipeline-features-example.pipeline.yaml"
+    when:
+      not: { step: validate_pipeline_step, success: true }
+
+  # ── Step 10: final input gate ─────────────────────────────────────────────────
+  # Demonstrates: input select as a terminal gate, when with all combining
+  #               success and answer leaves at the end of the pipeline
+  - id: confirm_done
+    type: input
+    kind: select
+    message: "Pipeline complete. Mark as done?"
+    key: done
+    options: ["yes", "no"]
+    default: "yes"
+    when:
+      any:
+        - { step: validate_pipeline_step, success: true }
+        - { step: fallback_validate, success: true }
