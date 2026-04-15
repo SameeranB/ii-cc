@@ -5,11 +5,13 @@
 	import {
 		primitives as primitivesStore,
 		initPrimitives,
+		fetchPrimitivesForProject,
 		connectSSE,
 		disconnectSSE,
 		lastUpdatedId
 	} from '$lib/stores/primitives.js';
 	import { filters } from '$lib/stores/filters.js';
+	import { fetchProjects, activeProject, projects, setActiveProject } from '$lib/stores/projects.js';
 	import { PRIMITIVE_TYPES, PRIMITIVE_LABELS, PRIMITIVE_ICONS, type PrimitiveType } from '$lib/types.js';
 	import type { Primitive } from '$lib/types.js';
 	import Card from '$lib/components/Card.svelte';
@@ -30,9 +32,21 @@
 
 	onMount(() => {
 		initPrimitives(data.primitives);
+		// Seed projects from SSR data so first render has an active project.
+		// Restore the previously selected project from localStorage if still registered.
+		if (data.projects?.length) {
+			projects.set(data.projects);
+			const savedRoot = (() => { try { return localStorage.getItem('ii-active-project-root'); } catch { return null; } })();
+			const restored = savedRoot ? data.projects.find((p: { root: string }) => p.root === savedRoot) : null;
+			activeProject.update((cur) => cur ?? restored ?? data.projects[0] ?? null);
+		}
+		fetchProjects(); // refresh from server (idempotent)
 		connectSSE();
 	});
 	onDestroy(() => disconnectSSE());
+
+	// Refetch primitives when the active project changes
+	$: if ($activeProject) fetchPrimitivesForProject($activeProject.root);
 
 	// Visible primitives — filter by scope AND activeType
 	const visiblePrimitives = derived([primitivesStore, filters], ([$primitives, $filters]) => {

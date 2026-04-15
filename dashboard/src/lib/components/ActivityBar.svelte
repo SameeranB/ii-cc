@@ -1,5 +1,8 @@
 <script lang="ts">
 	import { activeView, type ViewId } from '$lib/stores/view.js';
+	import { activeProject } from '$lib/stores/projects.js';
+	import { projectInitials } from '$lib/utils/initials.js';
+	import ProjectsPanel from './ProjectsPanel.svelte';
 
 	const items: { id: ViewId; icon: string; tip: string }[] = [
 		{ id: 'composer',   icon: '⬡', tip: 'Composer' },
@@ -7,13 +10,29 @@
 		{ id: 'workflows',  icon: '≋', tip: 'Workflows' },
 		{ id: 'runs',       icon: '⊙', tip: 'Runs' },
 	];
+
+	let panelOpen = false;
 </script>
 
 <div class="activity-bar">
-	<!-- Logo -->
+	<!-- CC Logo -->
 	<div class="logo">
 		<span class="logo-text">CC</span>
 	</div>
+
+	<!-- Project selector tile (below CC logo, above nav icons) -->
+	{#if $activeProject}
+		<button
+			class="mb-1.5 flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-success/25 bg-success/15 p-0 font-mono text-[9px] font-medium tracking-tight text-success transition-all hover:border-success/50 hover:bg-success/25"
+			title={$activeProject.name}
+			on:click={() => (panelOpen = !panelOpen)}
+		>
+			{projectInitials($activeProject.name)}
+		</button>
+	{/if}
+
+	<!-- Small gap between project tile and nav icons -->
+	<div class="h-2"></div>
 
 	<!-- Nav icons -->
 	{#each items as item}
@@ -31,6 +50,8 @@
 
 	<button title="Settings" class="act-btn settings-btn">⚙</button>
 </div>
+
+<ProjectsPanel bind:open={panelOpen} />
 
 <style>
 	.activity-bar {
@@ -53,7 +74,7 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		margin-bottom: 14px;
+		margin-bottom: 6px;
 	}
 
 	.logo-text {

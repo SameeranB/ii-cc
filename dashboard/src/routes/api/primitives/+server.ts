@@ -2,10 +2,13 @@ import { json, error } from '@sveltejs/kit';
 import { existsSync, mkdirSync, writeFileSync } from 'fs';
 import { dirname } from 'path';
 import { scan, resolveNewPrimitivePath, scaffoldContent } from '$lib/server/primitives.js';
+import { getFirstProject } from '$lib/server/projects.js';
 import type { RequestHandler } from './$types';
 
-export const GET: RequestHandler = async () => {
-	const primitives = await scan();
+export const GET: RequestHandler = async ({ url }) => {
+	const rootParam = url.searchParams.get('root');
+	const root = rootParam ?? getFirstProject()?.root;
+	const primitives = await scan(root);
 	return json(primitives);
 };
 

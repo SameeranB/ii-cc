@@ -1,5 +1,5 @@
 import { subscribe, unsubscribe } from '$lib/server/events.js';
-import type { PrimitiveEvent } from '$lib/server/events.js';
+import type { DashboardEvent } from '$lib/server/events.js';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = ({ request }) => {
@@ -7,7 +7,7 @@ export const GET: RequestHandler = ({ request }) => {
 
 	const stream = new ReadableStream({
 		start(controller) {
-			const listener = (event: PrimitiveEvent) => {
+			const listener = (event: DashboardEvent) => {
 				try {
 					const data = `data: ${JSON.stringify(event)}\n\n`;
 					controller.enqueue(encoder.encode(data));

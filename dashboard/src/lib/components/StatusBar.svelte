@@ -1,7 +1,7 @@
 <script lang="ts">
 	export let running = false;
 	export let step = -1;
-	import { RUN_SEQ } from '$lib/mock.js';
+	import { currentRunSeq } from '$lib/stores/view.js';
 </script>
 
 <div class="status-bar">
@@ -14,7 +14,7 @@
 	<div class="status-center">
 		{#if running}
 			<span class="dot amber pulse"></span>
-			<span class="status-mono amber">step {Math.min(step + 1, RUN_SEQ.length)}/{RUN_SEQ.length}</span>
+			<span class="status-mono amber">step {Math.min(step + 1, $currentRunSeq.length)}/{$currentRunSeq.length}</span>
 		{:else}
 			<span class="status-mono muted">idle</span>
 		{/if}

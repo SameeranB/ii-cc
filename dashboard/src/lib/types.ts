@@ -34,6 +34,7 @@ export interface Primitive {
 export interface PrimitiveDelta {
 	type: 'add' | 'change' | 'remove';
 	primitive: Primitive;
+	projectRoot?: string;
 }
 
 export const PRIMITIVE_TYPES: PrimitiveType[] = [

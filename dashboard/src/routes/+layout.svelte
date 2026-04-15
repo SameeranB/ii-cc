@@ -6,11 +6,12 @@
 	import StatusBar from '$lib/components/StatusBar.svelte';
 	import { activeView } from '$lib/stores/view.js';
 
+	import { currentRunSeq } from '$lib/stores/view.js';
+
 	// Run simulation state — hoisted here so Toolbar + StatusBar + ComposerView share it
 	let running = false;
 	let step = -1;
 	let simTimer: ReturnType<typeof setTimeout> | null = null;
-	import { RUN_SEQ } from '$lib/mock.js';
 
 	function startRun() {
 		if (running) return;
@@ -20,7 +21,7 @@
 	}
 
 	function tick() {
-		if (step >= RUN_SEQ.length) {
+		if (step >= $currentRunSeq.length) {
 			setTimeout(() => { running = false; step = -1; }, 800);
 			return;
 		}

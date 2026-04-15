@@ -1,4 +1,4 @@
-// ── Mock data — copy from .ii/research/prototype.jsx ──────────────────────
+// ── Mock data — Workflows and Runs views (still mocked; Composer is now live) ─
 
 export const WORKFLOWS = [
 	{ id: 'wf1', name: 'Feature Scaffold', nodes: 16, runs: 47, tok: '24.1k', ok: 94, status: 'active', ago: '12m' },
@@ -16,81 +16,3 @@ export const RUNS = [
 	{ id: 'r5', wf: 'Bug Triage', trigger: 'AE-251: karma sync race', status: 'failed', dur: '1m 22s', tok: '6.8k', cost: '$0.06', ago: '4h' },
 	{ id: 'r6', wf: 'Test Generation', trigger: 'feat/booking-flow', status: 'success', dur: '5m 31s', tok: '19.2k', cost: '$0.16', ago: '1d' },
 ];
-
-export const NW = 168;
-export const NH = 38;
-export const CW = 820;
-export const CH = 1310;
-
-export interface NodeDef {
-	id: string;
-	type: string;
-	x: number;
-	y: number;
-	label: string;
-}
-
-export interface EdgeDef {
-	id: string;
-	from: string;
-	to: string;
-	label?: string;
-	br?: 'yes' | 'no';
-	loop?: boolean;
-}
-
-export const NODES: NodeDef[] = [
-	{ id: 'start', type: 'trigger', x: 326, y: 24, label: 'Feature Request' },
-	{ id: 'n1', type: 'agentmd', x: 326, y: 112, label: 'project.md' },
-	{ id: 'n2', type: 'procedure', x: 326, y: 198, label: 'context-builder.py' },
-	{ id: 'n3', type: 'skill', x: 326, y: 284, label: 'Ticket Parser' },
-	{ id: 'n4', type: 'condition', x: 326, y: 370, label: 'Spec exists?' },
-	{ id: 'n5a', type: 'command', x: 60, y: 468, label: '/spec:create' },
-	{ id: 'n5b', type: 'agent', x: 592, y: 468, label: 'Spec Writer' },
-	{ id: 'n6', type: 'mcp', x: 326, y: 566, label: 'filesystem: write' },
-	{ id: 'n7', type: 'mode', x: 326, y: 652, label: 'Switch → Code' },
-	{ id: 'n8', type: 'hook', x: 326, y: 738, label: 'PreToolCall: Validate' },
-	{ id: 'n9', type: 'agent', x: 326, y: 824, label: 'Implementer' },
-	{ id: 'n10', type: 'hook', x: 326, y: 910, label: 'PostToolCall: Lint' },
-	{ id: 'n11', type: 'condition', x: 326, y: 996, label: 'Lint passes?' },
-	{ id: 'n12b', type: 'cli', x: 60, y: 1094, label: 'git-commit' },
-	{ id: 'n12a', type: 'agent', x: 592, y: 1094, label: 'Error Fixer' },
-	{ id: 'end', type: 'end', x: 326, y: 1192, label: 'Complete' },
-];
-
-export const EDGES: EdgeDef[] = [
-	{ id: 'e0', from: 'start', to: 'n1' },
-	{ id: 'e1', from: 'n1', to: 'n2' },
-	{ id: 'e2', from: 'n2', to: 'n3' },
-	{ id: 'e3', from: 'n3', to: 'n4' },
-	{ id: 'e4', from: 'n4', to: 'n5a', label: 'NO', br: 'no' },
-	{ id: 'e5', from: 'n4', to: 'n5b', label: 'YES', br: 'yes' },
-	{ id: 'e6', from: 'n5a', to: 'n6' },
-	{ id: 'e7', from: 'n5b', to: 'n6' },
-	{ id: 'e8', from: 'n6', to: 'n7' },
-	{ id: 'e9', from: 'n7', to: 'n8' },
-	{ id: 'e10', from: 'n8', to: 'n9' },
-	{ id: 'e11', from: 'n9', to: 'n10' },
-	{ id: 'e12', from: 'n10', to: 'n11' },
-	{ id: 'e13', from: 'n11', to: 'n12b', label: 'PASS', br: 'yes' },
-	{ id: 'e14', from: 'n11', to: 'n12a', label: 'FAIL', br: 'no' },
-	{ id: 'e15', from: 'n12b', to: 'end' },
-	{ id: 'e16', from: 'n12a', to: 'n9', label: 'retry', loop: true },
-];
-
-export const RUN_SEQ = ['n1', 'n2', 'n3', 'n4', 'n5a', 'n6', 'n7', 'n8', 'n9', 'n10', 'n11', 'n12b', 'end'];
-
-export const PT: Record<string, { label: string; color: string; icon: string }> = {
-	skill:     { label: 'Skill',     color: '#a78bfa', icon: '◆' },
-	cli:       { label: 'CLI',       color: '#22d3ee', icon: '>' },
-	procedure: { label: 'Procedure', color: '#2dd4bf', icon: '⚙' },
-	agent:     { label: 'Agent',     color: '#818cf8', icon: '◉' },
-	mcp:       { label: 'MCP',       color: '#fb923c', icon: '⬡' },
-	mode:      { label: 'Mode',      color: '#f472b6', icon: '◈' },
-	hook:      { label: 'Hook',      color: '#fbbf24', icon: '⇅' },
-	command:   { label: 'Command',   color: '#60a5fa', icon: '/' },
-	agentmd:   { label: 'Agent.md',  color: '#34d399', icon: '≡' },
-	trigger:   { label: 'Trigger',   color: '#5a7090', icon: '▶' },
-	condition: { label: 'Branch',    color: '#5a7090', icon: '◇' },
-	end:       { label: 'End',       color: '#5a7090', icon: '◼' },
-};

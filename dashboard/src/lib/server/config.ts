@@ -3,6 +3,23 @@ import { homedir } from 'os';
 import { join, resolve } from 'path';
 
 export const USER_CLAUDE_DIR = join(homedir(), '.claude');
+
+/**
+ * The ii plugin root — where skills/, agents/, pipelines/, etc. live.
+ * Uses CLAUDE_PLUGIN_ROOT env var when set (runtime injection by Claude Code),
+ * otherwise derives it from the dashboard directory location.
+ */
+export const PLUGIN_ROOT: string = (() => {
+	if (process.env.CLAUDE_PLUGIN_ROOT) {
+		return resolve(process.env.CLAUDE_PLUGIN_ROOT);
+	}
+	// dashboard/ sits one level inside the plugin root
+	const cwd = process.cwd();
+	if (cwd.endsWith('/dashboard')) {
+		return resolve(cwd, '..');
+	}
+	return resolve(cwd, '..');
+})();
 export const DEV_PLUGINS_DIR = join(homedir(), '.claude', 'dev-plugins');
 export const INSTALLED_PLUGINS_DIR = join(homedir(), '.claude', 'plugins', 'cache');
 

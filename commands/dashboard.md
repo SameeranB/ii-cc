@@ -29,26 +29,35 @@ Open the ii primitive library dashboard. The dashboard reads all Claude Code pri
 3. Check if the server is already running:
 
    ```bash
-   curl -sf http://localhost:5173 >/dev/null 2>&1 && echo "running" || echo "not running"
+   curl -sf http://localhost:11011 >/dev/null 2>&1 && echo "running" || echo "not running"
    ```
 
-4. If the server is **not** running, start it as a detached background process:
+4. If the server is **running**, register the current project:
+
+   ```bash
+   curl -sf -X POST http://localhost:11011/api/projects \
+     -H 'Content-Type: application/json' \
+     -d "{\"root\": \"$PWD\"}" >/dev/null
+   echo "Project registered: $PWD"
+   ```
+
+5. If the server is **not** running, start it as a detached background process:
 
    ```bash
    PROJECT_ROOT="$PWD"
    nohup env II_PROJECT_ROOT="$PROJECT_ROOT" npm run dev --prefix "${PLUGIN_ROOT}/dashboard" > /tmp/ii-dashboard.log 2>&1 &
    sleep 2
-   curl -sf http://localhost:5173 >/dev/null 2>&1 && echo "started ok" || echo "still starting — check /tmp/ii-dashboard.log"
+   curl -sf http://localhost:11011 >/dev/null 2>&1 && echo "started ok" || echo "still starting — check /tmp/ii-dashboard.log"
    ```
 
-5. Print the URL and stop:
+6. Print the URL and stop:
 
    ```
-   Dashboard: http://localhost:5173
+   Dashboard: http://localhost:11011
    ```
 
 ## Scope fence
 
 - Do **not** open the browser automatically.
 - Do **not** wait for the server process to exit or tail the log.
-- The server is pinned to the `$PWD` captured at invocation; switching projects requires restarting it (kill the process on port 5173 and re-run).
+- Multiple projects can connect to the same running server; use the project selector in the ActivityBar to switch between them.

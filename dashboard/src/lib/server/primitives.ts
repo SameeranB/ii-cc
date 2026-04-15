@@ -21,10 +21,27 @@ function countLines(content: string): number {
 	return content.split('\n').length;
 }
 
+/** Extract frontmatter fields, falling back to regex when YAML is malformed. */
+function parseFrontmatter(raw: string): Record<string, unknown> {
+	try {
+		return matter(raw).data;
+	} catch {
+		// YAML parse error (e.g. unquoted "key: value" in a string field).
+		// Fall back to simple line-by-line extraction so the primitive still surfaces.
+		const block = raw.match(/^---[\r\n]([\s\S]*?)[\r\n]---/)?.[1] ?? '';
+		const data: Record<string, unknown> = {};
+		for (const line of block.split(/\r?\n/)) {
+			const m = line.match(/^([\w-]+):\s+(.+)$/);
+			if (m) data[m[1]] = m[2].replace(/^["']|["']$/g, '');
+		}
+		return data;
+	}
+}
+
 function parseMd(filePath: string, scope: ScopeKind, pluginName: string | undefined, type: PrimitiveType, scopeRoot: string, isDev?: boolean): Primitive | null {
 	try {
 		const raw = readFileSync(filePath, 'utf-8');
-		const { data } = matter(raw);
+		const data = parseFrontmatter(raw);
 		const relPath = relative(scopeRoot, filePath);
 		const name: string = (data.name as string) || basename(filePath, '.md');
 		const description: string = (data.description as string) || '';
@@ -302,7 +319,17 @@ function scanScope(sr: ScopeRoot): Primitive[] {
 	return results;
 }
 
-export async function scan(): Promise<Primitive[]> {
+export async function scan(projectRoot?: string): Promise<Primitive[]> {
+	// When a specific projectRoot override is given, skip the shared cache
+	if (projectRoot) {
+		const roots = getAllScopeRoots(projectRoot);
+		const all: Primitive[] = [];
+		for (const sr of roots) {
+			all.push(...scanScope(sr));
+		}
+		return all;
+	}
+
 	if (initialized) {
 		return Array.from(cache.values());
 	}

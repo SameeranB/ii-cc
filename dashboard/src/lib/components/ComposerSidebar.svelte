@@ -1,53 +1,111 @@
 <script lang="ts">
-	import { selectedWorkflow } from '$lib/stores/view.js';
-	import { WORKFLOWS, RUN_SEQ } from '$lib/mock.js';
+	import { onMount, onDestroy } from 'svelte';
+	import { selectedPipeline, currentRunSeq } from '$lib/stores/view.js';
+	import { activeProject } from '$lib/stores/projects.js';
 
 	export let running = false;
 	export let step = -1;
 
-	$: wf = WORKFLOWS.find((w) => w.id === $selectedWorkflow);
+	interface PipelineSummary {
+		name: string;
+		path: string;
+		description: string | null;
+		stepCount: number;
+	}
+
+	let pipelines: PipelineSummary[] = [];
+	let eventSource: EventSource | null = null;
+
+	async function fetchPipelines() {
+		try {
+			const rootParam = $activeProject ? `?root=${encodeURIComponent($activeProject.root)}` : '';
+			const res = await fetch(`/api/pipelines${rootParam}`);
+			if (res.ok) {
+				pipelines = await res.json();
+				// Auto-select first pipeline if none selected
+				if ($selectedPipeline === null && pipelines.length > 0) {
+					selectedPipeline.set(pipelines[0].name);
+				}
+			}
+		} catch {
+			// silently ignore network errors
+		}
+	}
+
+	// Re-fetch pipelines when active project changes
+	$: if ($activeProject) fetchPipelines();
+
+	onMount(() => {
+		fetchPipelines();
+
+		// Subscribe to SSE for live pipeline changes
+		eventSource = new EventSource('/api/events');
+		eventSource.onmessage = (e) => {
+			try {
+				const event = JSON.parse(e.data);
+				if (event.type === 'pipeline:changed' || event.type === 'pipeline:deleted') {
+					fetchPipelines();
+				}
+			} catch {
+				// ignore malformed events
+			}
+		};
+	});
+
+	onDestroy(() => {
+		eventSource?.close();
+	});
+
+	$: pl = pipelines.find((p) => p.name === $selectedPipeline);
+	$: runSeqLength = $currentRunSeq.length;
 </script>
 
 <div class="composer-sidebar">
-	<!-- Workflow list -->
+	<!-- Pipeline list -->
 	<div class="wf-list">
-		<div class="section-label">WORKFLOWS</div>
-		{#each WORKFLOWS as w}
-			<button
-				class="wf-row"
-				class:active={w.id === $selectedWorkflow}
-				on:click={() => selectedWorkflow.set(w.id)}
-			>
-				<span
-					class="status-dot"
-					class:active-dot={w.status === 'active'}
-					class:running-dot={running && w.id === $selectedWorkflow}
-				>●</span>
-				<span class="wf-name" class:selected-name={w.id === $selectedWorkflow}>{w.name}</span>
-				<span class="wf-nodes">{w.nodes}</span>
-			</button>
-		{/each}
+		<div class="section-label">PIPELINES</div>
+		{#if pipelines.length === 0}
+			<div class="empty-state">
+				No pipelines yet.<br />
+				Run <code>/ii:pipelines:new &lt;name&gt;</code> to create one.
+			</div>
+		{:else}
+			{#each pipelines as p}
+				<button
+					class="wf-row"
+					class:active={p.name === $selectedPipeline}
+					on:click={() => selectedPipeline.set(p.name)}
+				>
+					<span
+						class="status-dot"
+						class:running-dot={running && p.name === $selectedPipeline}
+					>●</span>
+					<span class="wf-name" class:selected-name={p.name === $selectedPipeline}>{p.name}</span>
+					<span class="wf-nodes">{p.stepCount}</span>
+				</button>
+			{/each}
+		{/if}
 	</div>
 
 	<!-- Stats panel -->
-	{#if wf}
+	{#if pl}
 		<div class="stats-panel">
 			<div class="section-label">STATS</div>
-			{#each [['Runs', String(wf.runs)], ['Avg tokens', wf.tok], ['Success', wf.ok + '%'], ['Last run', wf.ago + ' ago'], ['Nodes', String(wf.nodes)]] as [k, v]}
+			{#each [['Steps', String(pl.stepCount)], ['Description', pl.description ?? '—']] as [k, v]}
 				<div class="stat-row">
 					<span class="stat-key">{k}</span>
-					<span class="stat-val" class:green={k === 'Success'}>{v}</span>
+					<span class="stat-val">{v}</span>
 				</div>
 			{/each}
 
-			{#if running}
+			{#if running && runSeqLength > 0}
 				<div class="running-panel">
 					<div class="running-label">RUNNING</div>
-					<div class="running-step">Step {Math.min(step + 1, RUN_SEQ.length)} / {RUN_SEQ.length}</div>
+					<div class="running-step">Step {Math.min(step + 1, runSeqLength)} / {runSeqLength}</div>
 					<div class="progress-track">
 						<div
 							class="progress-bar"
-							style="width: {(Math.min(step + 1, RUN_SEQ.length) / RUN_SEQ.length) * 100}%"
+							style="width: {(Math.min(step + 1, runSeqLength) / runSeqLength) * 100}%"
 						></div>
 					</div>
 				</div>
@@ -75,6 +133,21 @@
 		font-family: 'IBM Plex Mono', monospace;
 		letter-spacing: 0.08em;
 		margin-bottom: 8px;
+	}
+
+	.empty-state {
+		font-size: 10px;
+		color: #45607f;
+		line-height: 1.6;
+		padding: 4px 0;
+	}
+
+	.empty-state code {
+		font-family: 'IBM Plex Mono', monospace;
+		background: #141925;
+		padding: 1px 4px;
+		border-radius: 3px;
+		font-size: 9px;
 	}
 
 	.wf-row {
@@ -105,10 +178,6 @@
 	.status-dot {
 		font-size: 7px;
 		color: #45607f;
-	}
-
-	.status-dot.active-dot {
-		color: #3fb950;
 	}
 
 	.status-dot.running-dot {
@@ -158,8 +227,6 @@
 		font-family: 'IBM Plex Mono', monospace;
 		color: #c5d5ee;
 	}
-
-	.stat-val.green { color: #3fb950; }
 
 	.running-panel {
 		margin-top: 12px;

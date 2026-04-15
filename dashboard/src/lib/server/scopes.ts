@@ -46,11 +46,11 @@ function listDirs(dir: string): string[] {
 	}
 }
 
-export function getAllScopeRoots(): ScopeRoot[] {
+export function getAllScopeRoots(projectRoot?: string): ScopeRoot[] {
 	const roots: ScopeRoot[] = [];
 
 	// 1. Project scope
-	roots.push({ scope: 'project', root: PROJECT_ROOT });
+	roots.push({ scope: 'project', root: projectRoot ?? PROJECT_ROOT });
 
 	// 2. User scope
 	roots.push({ scope: 'user', root: USER_CLAUDE_DIR });
