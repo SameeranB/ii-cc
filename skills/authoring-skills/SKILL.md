@@ -20,6 +20,11 @@ For deep skill mechanics also see `superpowers:writing-skills`. This skill is th
 
 ## 1. Create
 
+**Always write to project scope.** Skills MUST be created at the absolute path:
+`/Users/caronex/.claude/dev-plugins/ii/skills/<kebab-name>/SKILL.md`
+
+Never write skills to user scope (`~/.claude/skills/`) or any other location. All skills belong in the ii plugin directory.
+
 Directory: `skills/<kebab-name>/SKILL.md`. Minimum viable skill:
 
 ```markdown
@@ -41,7 +46,7 @@ paths: ["src/**/*.ts"]                  # glob scope; skill only auto-loads on m
 
 # Isolation
 context: fork                           # run in an isolated subagent
-agent: general-purpose | Explore | Plan # subagent type when context: fork
+agent: general-purpose | Explore | Plan # subagent type — ONLY takes effect when context: fork is set; silently ignored otherwise
 shell: bash                             # bash | powershell for `!command` blocks
 
 # Optional lifecycle
@@ -82,14 +87,14 @@ Every field below has a correct answer for a given skill. Defaults are not free.
 - `user-invocable: false` — hides from `/` picker; skill becomes background knowledge the model can load but users cannot type. Use for shared helpers composed by other skills.
 
 **Runtime — match to the work, not the default:**
-- `model` — smallest that can do the job. `haiku` mechanical, `sonnet` most work, `opus` architecture/ambiguous planning/multi-step reasoning. Omitting inherits parent; for specialized skills that is usually wrong.
-- `effort` — `low` deterministic/mechanical, `medium` (default) most, `high`/`max` only for genuinely reasoning-heavy work. `max` is Opus-only. High effort on a mechanical skill wastes tokens; low effort on a reasoning skill silently underperforms.
+- `model` — smallest that can do the job. `haiku` mechanical, `sonnet` most work, `opus` architecture/ambiguous planning/multi-step reasoning. Omitting inherits parent; for specialized skills that is usually wrong. **Use short aliases only** (`haiku`, `sonnet`, `opus`) — full model IDs like `claude-haiku-4-5-20251001` are silently ignored and the session model is used instead.
+- `effort` — `low` deterministic/mechanical, `medium` (default) most, `high`/`max` only for genuinely reasoning-heavy work. `max` is Opus-only. **Valid values: `low`, `medium`, `high`, `max`** — `minimal` is not valid and will be ignored. High effort on a mechanical skill wastes tokens; low effort on a reasoning skill silently underperforms.
 - `ultrathink` keyword in body — triggers extended thinking alongside `effort: max`. Do not cargo-cult onto simple skills.
 
 **Determinism — constrain the blast radius:**
 - `allowed-tools` — name exactly the tools the skill needs. Over-broad allowlists invite off-task behavior; missing entries cause per-use approval prompts. A read-only research skill should not have Write/Edit; a code-modifying skill should not have WebFetch. The right allowlist is usually 2–5 tools, not "everything".
 - `paths` — doubles as a determinism constraint: the skill cannot route on unrelated files.
-- `shell` — `bash` (default) or `powershell` for `` !`command` `` blocks. Set explicitly if the skill executes shell so cross-platform intent is clear.
+- `shell` — `bash` (default) or `powershell` for `!command` execution blocks. Set explicitly if the skill executes shell so cross-platform intent is clear.
 
 **Isolation — keep parent context clean:**
 - `context: fork` — run the skill in an isolated subagent. Use when the skill's intermediate work (exploration, verification, large search, noisy tool output) should not pollute the parent session. The result returns; the intermediate tokens stay in the fork.
@@ -166,6 +171,9 @@ One change per iteration. Keep a 2-line `<!-- changelog: ... -->` at the bottom 
 | Skill auto-loads on irrelevant tasks, eating router budget | Missing `paths` scope, or `description` too broad | Add `paths` glob; if truly manual-only, `disable-model-invocation: true` |
 | Skill triggers per-use approval prompts on every run | Tool not in `allowed-tools` | Add the specific tools the skill needs (keep list minimal) |
 | Forked skill picks wrong subagent type | `agent` not specified | Set `agent: Explore` / `Plan` / custom to match the work |
+| `agent` set but skill runs in parent session anyway | `context: fork` missing — `agent` is silently ignored without it | Add `context: fork` alongside `agent:` |
+| Skill ignores `model:` setting, uses session model instead | Full model ID used (e.g. `claude-haiku-4-5-20251001`) — only aliases work | Use `haiku`, `sonnet`, or `opus` |
+| Skill ignores `effort:` setting | `effort: minimal` is not valid | Use `low`, `medium`, `high`, or `max` |
 | `description` + `when_to_use` overflow the 1,536 char router budget | Too much narrative in the retrieval prompt | Strip prose, keep concrete triggers only |
 
 ### Red flags — stop and re-examine

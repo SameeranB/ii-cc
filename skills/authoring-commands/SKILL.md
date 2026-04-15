@@ -30,7 +30,7 @@ model: haiku                                  # haiku | sonnet | opus — always
 effort: low                                   # low | medium | high | max — match to reasoning demands
 allowed-tools: [Bash, Read]                   # pre-approved tool allowlist — keep to 2–5 tools
 context: fork                                 # omit unless isolation is needed
-agent: general-purpose                        # Explore | Plan | general-purpose — when context: fork
+agent: general-purpose                        # Explore | Plan | general-purpose — ONLY takes effect when context: fork is set; silently ignored otherwise
 paths: ["src/**/*.ts"]                        # glob scope — omit for global commands
 disable-model-invocation: false               # true = never auto-loaded; only runs on explicit /name
 user-invocable: true                          # false = hidden from / picker
@@ -60,11 +60,11 @@ Every field has a correct answer for a given command. Defaults are not free. Set
 |---|---|
 | `description` | One line shown in the `/` picker. Keep it factual and scannable — the picker is a UI, not a retrieval prompt, so prose is wasted tokens. **Always set.** |
 | `argument-hint` | Autocomplete hint shown while the user types (e.g. `"[issue-number] [priority]"`). Free token-wise — always include it when the command takes arguments. |
-| `model` | Smallest model that can do the job: `haiku` for mechanical commands (formatting, `/commit`); `sonnet` for most work; `opus` only for architecture, planning, or multi-step reasoning. **Always set** — omitting inherits the session model, which is usually wrong. |
-| `effort` | Thinking budget: `low` for deterministic/mechanical steps, `medium` (default) for most work, `high`/`max` only for genuinely reasoning-heavy commands. `max` is Opus-only. **Set explicitly** — high effort on a mechanical command wastes tokens. |
+| `model` | Smallest model that can do the job: `haiku` for mechanical commands (formatting, `/commit`); `sonnet` for most work; `opus` only for architecture, planning, or multi-step reasoning. **Always set** — omitting inherits the session model, which is usually wrong. **Use short aliases only** (`haiku`, `sonnet`, `opus`) — full model IDs like `claude-haiku-4-5-20251001` are silently ignored. |
+| `effort` | Thinking budget: `low` for deterministic/mechanical steps, `medium` (default) for most work, `high`/`max` only for genuinely reasoning-heavy commands. `max` is Opus-only. **Set explicitly** — high effort on a mechanical command wastes tokens. **Valid values: `low`, `medium`, `high`, `max`** — `minimal` is not valid and will be ignored. |
 | `allowed-tools` | Name exactly the tools the command needs (e.g. `[Bash, Read]`). Over-broad allowlists invite scope creep; missing entries cause per-use approval prompts. The right list is usually 2–5 tools. **Always set.** |
 | `context` | Set to `fork` to run the command in an isolated subagent (keeps intermediate work out of the parent session). Use when the command does heavy exploration or noisy tool calls. |
-| `agent` | Subagent type when `context: fork` — `general-purpose`, `Explore`, `Plan`, or a custom agent name. Set explicitly when a specialized agent matches the work. |
+| `agent` | Subagent type when `context: fork` — `general-purpose`, `Explore`, `Plan`, or a custom agent name. Set explicitly when a specialized agent matches the work. **Only takes effect when `context: fork` is set — silently ignored without it.** |
 | `paths` | Glob patterns restricting when the command auto-activates (e.g. `["src/**/*.ts"]`). Set when the command is domain-specific to avoid loading on unrelated files. |
 | `disable-model-invocation` | Set to `true` to prevent the command from being auto-loaded by the router; it will only run when the user explicitly types `/name`. Use for expensive or rarely-needed commands. |
 | `user-invocable` | Set to `false` to hide from the `/` picker; the command becomes a background primitive composed by other commands or skills. |
@@ -145,6 +145,9 @@ The edge-case loop, one change per iteration:
 | Command triggers per-use approval prompts on every run | Tool not in `allowed-tools` | Add the specific tools the command needs (keep list minimal) |
 | Autocomplete does not hint at arguments | Missing `argument-hint` | Add it; it is free token-wise |
 | Command clearly wants `effort`, `paths`, or fork isolation | Wrong primitive type | Rewrite as a skill — those fields only exist there |
+| `agent` set but command runs in parent session anyway | `context: fork` missing — `agent` is silently ignored without it | Add `context: fork` alongside `agent:` |
+| Command ignores `model:` setting, uses session model instead | Full model ID used (e.g. `claude-haiku-4-5-20251001`) — only aliases work | Use `haiku`, `sonnet`, or `opus` |
+| Command ignores `effort:` setting | `effort: minimal` is not valid | Use `low`, `medium`, `high`, or `max` |
 
 ### Red flags — stop and re-examine
 
