@@ -130,7 +130,7 @@ def write_bridge(session_id: str, step: dict[str, Any]) -> None:
 # Interpolation
 # ---------------------------------------------------------------------------
 
-PASSTHROUGH_VARS = {"CLAUDE_PROJECT_DIR", "CLAUDE_PLUGIN_ROOT", "CLAUDE_PLUGIN_DATA"}
+ENV_VARS = {"CLAUDE_PROJECT_DIR", "CLAUDE_PLUGIN_ROOT", "CLAUDE_PLUGIN_DATA"}
 
 
 def interpolate(text: str, pipeline: dict[str, Any], state: dict[str, Any]) -> str:
@@ -140,8 +140,9 @@ def interpolate(text: str, pipeline: dict[str, Any], state: dict[str, Any]) -> s
 
     def replace(m: re.Match) -> str:
         var = m.group(1)
-        if var in PASSTHROUGH_VARS:
-            return m.group(0)  # keep as-is
+        if var in ENV_VARS:
+            val = os.environ.get(var)
+            return val if val is not None else m.group(0)
         if var == "ARGUMENTS":
             return state.get("args", "")
         if var == "II_PIPELINE_NAME":
@@ -185,10 +186,13 @@ def build_dispatch(
         proc_name = step["procedure"]
         raw_args = step.get("args", "")
         args_str = interp(raw_args)
+        plugin_root = os.environ.get("CLAUDE_PLUGIN_ROOT", "")
+        if not plugin_root:
+            die_internal("CLAUDE_PLUGIN_ROOT is not set in pipeline-advance environment")
         dispatch = {
             "tool": "Bash",
             "args": {
-                "command": f"uv run ${{CLAUDE_PLUGIN_ROOT}}/.claude/primitives/procedures/{proc_name}.py {args_str}",
+                "command": f"uv run {plugin_root}/.claude/primitives/procedures/{proc_name}.py {args_str}",
                 "description": f"Run procedure {proc_name}",
             },
         }
@@ -334,13 +338,17 @@ def run_verify(
 def extract_outcome(
     step: dict[str, Any],
     tool_response: dict[str, Any],
-) -> tuple[int, Any]:
-    """Returns (exit_code, answer)."""
+) -> tuple[int, Any, str]:
+    """Returns (exit_code, answer, output_text).
+
+    output_text is the flattened textual content of the tool response (used for
+    subagent/skill display summaries). For procedure/command/input it is "".
+    """
     step_type = step["type"]
     is_error = tool_response.get("is_error", False)
 
     if is_error:
-        return 1, None
+        return 1, None, ""
 
     content = tool_response.get("content", "")
     if isinstance(content, list):
@@ -363,16 +371,50 @@ def extract_outcome(
                 if m:
                     exit_code = int(m.group(1))
                     break
-        return exit_code, None
+        return exit_code, None, ""
 
     elif step_type in ("subagent", "skill"):
-        return 0, None
+        # Return the response text so display:true steps can summarize it.
+        return 0, None, content or ""
 
     elif step_type == "input":
-        answer = content.strip() if content else None
-        return 0, answer
+        # AskUserQuestion tool_response shape (observed in CC session JSONL,
+        # field `toolUseResult`): {
+        #   "questions": [...],
+        #   "answers": {<question_text>: <answer_string>, ...},
+        #   "annotations": {<question_text>: {"notes": "..."}, ...}
+        # }
+        # The `content` string is a human-readable narration ("User has
+        # answered your questions: ...") and must NOT be used as the answer.
+        # Prefer answers{} directly; fall back conservatively.
+        answers = tool_response.get("answers")
+        if isinstance(answers, dict) and answers:
+            # Single-question case: take the first (and usually only) value.
+            vals = [v for v in answers.values() if v is not None and str(v).strip()]
+            if vals:
+                # If multiple questions, join; otherwise return the single string.
+                answer = vals[0] if len(vals) == 1 else " | ".join(str(v) for v in vals)
+                return 0, str(answer).strip(), ""
+        selected = tool_response.get("selected_option")
+        if selected:
+            return 0, str(selected).strip(), ""
+        # Conservative fallback: only use `content` if it looks like a terse
+        # user answer, not a narrative/summary bleed-through from a previous
+        # assistant turn. The canonical AskUserQuestion narration begins with
+        # "User has answered"; anything else that is long or multi-line is
+        # almost certainly not a real answer.
+        if isinstance(content, str) and content.strip():
+            stripped = content.strip()
+            if stripped.startswith("User has answered"):
+                # No structured answer available and narration not parseable.
+                return 0, None, ""
+            if "\n" in stripped or len(stripped) > 200:
+                # Looks like bleed-through (assistant summary, subagent output).
+                return 0, None, ""
+            return 0, stripped, ""
+        return 0, None, ""
 
-    return 0, None
+    return 0, None, ""
 
 
 # ---------------------------------------------------------------------------
@@ -412,6 +454,7 @@ def cmd_init(args: argparse.Namespace) -> None:
     # Create run directories
     run_dir = Path(f".ii/runs/{session_id}")
     (run_dir / "step-outputs").mkdir(parents=True, exist_ok=True)
+    (run_dir / "events.jsonl").touch()
 
     max_steps = pipeline.get("maxSteps", 50)
     first_step = steps[0]
@@ -485,7 +528,7 @@ def cmd_advance(args: argparse.Namespace) -> None:
         die_internal(f"cannot read tool response file: {e}")
 
     # Extract outcome
-    exit_code, answer = extract_outcome(current_step, tool_response)
+    exit_code, answer, output_text = extract_outcome(current_step, tool_response)
 
     # Run verify
     verify_results = run_verify(current_step, state, exit_code)
@@ -506,6 +549,8 @@ def cmd_advance(args: argparse.Namespace) -> None:
     }
     if answer is not None:
         step_result["answer"] = answer
+    if output_text:
+        step_result["output"] = output_text
 
     state["state"][current_step_id] = step_result
     state["steps_executed"] = state.get("steps_executed", 0) + 1
@@ -608,6 +653,22 @@ def cmd_advance(args: argparse.Namespace) -> None:
         {"id": next_step["id"], "status": "in_progress"},
     ]
     dispatch = build_dispatch(next_step, pipeline, state, todo_updates)
+
+    # If the completed step had display: true, attach a summarize_previous blob
+    if current_step.get("display"):
+        summary_info: dict[str, Any] = {
+            "step_id": current_step_id,
+            "step_type": step_type,
+            "success": success,
+        }
+        step_state = state["state"].get(current_step_id, {})
+        if "answer" in step_state:
+            summary_info["answer"] = step_state["answer"]
+        if "exit_code" in step_state:
+            summary_info["exit_code"] = step_state["exit_code"]
+        if "output" in step_state:
+            summary_info["output"] = step_state["output"]
+        dispatch["summarize_previous"] = summary_info
 
     print("<dispatch>")
     print(json.dumps(dispatch, indent=2))

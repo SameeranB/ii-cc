@@ -1,6 +1,6 @@
 ---
-last_updated: 2026-04-15T18:00:00Z
-last_commit: 01b0045
+last_updated: 2026-04-16T20:00:00Z
+last_commit: a59cddc
 ---
 
 # Planned Features
@@ -60,7 +60,8 @@ Note: Phase 1 deliberately did **not** seed `.ii/pipelines/feature-scaffold.pipe
 
 #### ✅ Phase 2 — Composer UI wire-up (done, 2026-04-14)
 
-- [x] **Seed feature-scaffold pipeline** — `.ii/pipelines/feature-scaffold.pipeline.yaml` written from the schema-spec example (10 steps, validates cleanly).
+- [x] **Seed feature-scaffold pipeline** — `.ii/pipelines/feature-scaffold.pipeline.yaml` written from the schema-spec example (10 steps, validates cleanly). Seeded into `.ii/pipelines/` by `ii:init` for every new project.
+- [x] **Plugin-packaged schema showcase** — `pipelines/pipeline-features-example.pipeline.yaml` added to the ii plugin repo. Covers every schema feature (all five step types, all `when:` operators, `verify:`, `on_fail:`, `maxRetries`, `next:`, all built-in vars). Resolved automatically by `pipeline-advance.py` fallback lookup when not overridden locally. Serves as an authoring reference and a manual test fixture for the runner.
 - [x] **Pipeline types** — `dashboard/src/lib/pipelines/types.ts`: `Step` discriminated union, `WhenExpr` recursive type, `ContextBlock`, `Pipeline`.
 - [x] **Pipeline loader** — `dashboard/src/lib/server/pipelines.ts`: `loadPipelines()`, `loadPipeline()`, `applyPipelineChange()`, `PipelineParseError`.
 - [x] **Pipeline → graph translator** — `dashboard/src/lib/pipelines/toGraph.ts`: `pipelineToGraph()`, `formatWhen()`, `GraphNode`/`GraphEdge`/`PipelineGraph` types. `verify:` entries become gate nodes; `when:` becomes edge labels; `runSeq` follows `next` edges only.
@@ -96,7 +97,7 @@ A single Haiku session executes the whole pipeline end to end. The command body 
 - [x] **Unit tests** — `test_pipeline_advance.sh` 32/32, `test_check_pipeline_narrowing.sh` 5/5.
 
 **Still open:**
-- [ ] **Live E2E / Haiku-reliability smoke.** Run `/pipeline:run feature-scaffold` in a fresh CC session and verify Haiku dispatches `<dispatch>` blobs correctly across all 10 steps. This is the acceptance test the spec and plan both flagged as the key risk.
+- [x] **Live E2E / Haiku-reliability smoke** — landed 2026-04-16. Session `f0696309-d542-459b-ad94-a3c61b117914` ran `pipelines/example.pipeline.yaml` end-to-end; `steps_executed: 8` of 10 (two `when:`-skipped), `status: completed`. Required a debug pass: removed `pipeline-step-guard.sh`, removed `disable-model-invocation` from `skills/pipeline-run/SKILL.md` + added `ToolSearch`, fixed four `pipeline-advance.py` bugs (env-var interpolation, subagent/skill output capture, `AskUserQuestion` answer extraction via `tool_response["answers"]`, `events.jsonl` creation in `cmd_init`). See `docs/current-state.md` Phase 3.1 section. `feature-scaffold.pipeline.yaml` not yet re-run but fixes are schema-general.
 - [ ] **Parallel-isolation test.** Two concurrent runs, verify session_id keying holds.
 - [ ] **Runs view reads `events.jsonl`** — dashboard surfaces real runner events. Still renders mock data from `lib/mock.ts`.
 
@@ -104,23 +105,25 @@ A single Haiku session executes the whole pipeline end to end. The command body 
 
 ---
 
-### Iteration 3.5 — Multi-Project Dashboard
+### ✅ Iteration 3.5 — Multi-Project Dashboard (done, 2026-04-16)
 *Goal: multiple CC projects can connect to a single running dashboard. Switch between them via a project selector in the ActivityBar.*
 
 Full spec: `docs/superpowers/specs/2026-04-15-multi-project-dashboard.md`
 
-- [ ] **In-memory project registry** — `lib/server/projects.ts`: `registerProject()`, `getProjects()`, startup auto-register from `II_PROJECT_ROOT`.
-- [ ] **`POST /api/projects`** — register a project root; idempotent.
-- [ ] **`GET /api/projects`** — list all registered projects.
-- [ ] **Project-scoped endpoints accept `?root=`** — `/api/primitives`, `/api/pipelines`, `/api/pipelines/[name]` all accept an optional `?root=<path>` param; fall back to first registered project.
-- [ ] **Pipeline scoping** — `GET /api/pipelines` merges project + plugin pipelines, each tagged with `scope` field. Plugin pipelines come from `<PLUGIN_ROOT>/.ii/pipelines/` and dev/installed plugin roots.
-- [ ] **Multi-root SSE watcher** — `watcher.ts` watches all registered project roots dynamically; `PrimitiveDelta` and `PipelineEvent` gain `projectRoot` field.
-- [ ] **`projects` + `activeProject` stores** — `stores/projects.ts`; app mount calls `GET /api/projects`, sets `activeProject` to first project.
-- [ ] **Project selector tile in ActivityBar** — 28×28px square below CC logo, shows project initials, toggles `ProjectsPanel`.
-- [ ] **`ProjectsPanel.svelte`** — slide-in panel listing all connected projects; clicking a row sets `activeProject`.
-- [ ] **`projectInitials()` utility** — `lib/utils/initials.ts`.
-- [ ] **All project-scoped API calls pass `?root=`** — `+page.server.ts`, `stores/primitives.ts`, `ComposerSidebar`, `ComposerView`.
-- [ ] **`/ii:dashboard` command** — if server running: `POST /api/projects` to register current project. Remove "restart required" limitation.
+- [x] **In-memory project registry** — `lib/server/projects.ts`: `registerProject()`, `getProjects()`, `getProject()`, `getFirstProject()`, startup auto-register from `II_PROJECT_ROOT`.
+- [x] **`POST /api/projects`** — register a project root; validates absolute path + directory exists; starts watcher for new root.
+- [x] **`GET /api/projects`** — list all registered projects.
+- [x] **Project-scoped endpoints accept `?root=`** — `/api/primitives`, `/api/pipelines`, `/api/pipelines/[name]` all accept an optional `?root=<path>` param; fall back to `getFirstProject()?.root`.
+- [x] **Pipeline scoping** — `GET /api/pipelines` merges project + plugin pipelines, each tagged with `scope: 'project' | 'plugin'` and optional `pluginName`. `loadPipelines(dir?, root?)` and `loadPipeline(name, dir?, root?)` accept optional root override. Project-local pipelines win over same-named plugin pipelines.
+- [x] **Multi-root SSE watcher** — `watcher.ts` `addProjectRoot(root)` dynamically extends the Chokidar watcher; `PrimitiveDelta` and `PipelineEvent` gain `projectRoot?: string` field; `applyPipelineChange` widened to `.ii/pipelines` substring match.
+- [x] **`projects` + `activeProject` stores** — `stores/projects.ts`; `fetchProjects()` calls `GET /api/projects` and restores last active project from `localStorage`; app mount seeds stores from SSR data then calls `fetchProjects()`.
+- [x] **Project selector tile in ActivityBar** — green initials badge (28×28px) below CC logo, toggles `ProjectsPanel`.
+- [x] **`ProjectsPanel.svelte`** — slide-in panel (daisyUI + inline Tailwind) anchored at `left-[44px]`; lists connected projects with initials badge, name, full path, active indicator; clicking a row sets `activeProject` and closes panel.
+- [x] **`projectInitials()` utility** — `lib/utils/initials.ts`.
+- [x] **All project-scoped API calls pass `?root=`** — `+page.server.ts` seeds `projects` list; `stores/primitives.ts` filters SSE events by `projectRoot`; `ComposerSidebar` and `ComposerView` append `?root=` and re-fetch on `activeProject` change; `+page.svelte` reactively fetches primitives on project switch.
+- [x] **`/ii:dashboard` command** — if server running: `POST /api/projects` to register current project. "Restart required" limitation removed.
+- [x] **Bug fix: primitives refetch on project switch** — `fetchPrimitivesForProject(root)` added to `stores/primitives.ts`; reactive `$: if ($activeProject) fetchPrimitivesForProject($activeProject.root)` in `+page.svelte`.
+- [x] **Bug fix: `parseFrontmatter` fallback** — `lib/server/primitives.ts` now catches YAML parse errors in a `parseFrontmatter()` helper and falls back to line-by-line regex extraction, preventing malformed frontmatter from silently dropping primitives.
 
 ---
 
@@ -362,7 +365,7 @@ The Primitives view (or a new "Optimisations" tab in the sidebar) reads `recomme
 
 ---
 
-## Prompt Enrichment Hook ("Refine Mode")
+## ✅ Prompt Enrichment Hook ("Refine Mode") — fully landed
 
 *Goal: automatically inject relevant codebase context into every prompt, without the user having to manually locate files or spell out references.*
 
@@ -379,11 +382,11 @@ A `UserPromptSubmit` hook with `type: "agent"` (Haiku-pinned). When active, it r
 
 ### Implementation pieces
 
-- **`commands/refine.md`** — `/ii:refine` slash command. Checks if `.ii/config/refine-mode` exists; toggles it (create or delete). Reports new state to user.
-- **`prompt-enricher.sh`** — `UserPromptSubmit` shell hook. Exits immediately if `.ii/config/refine-mode` is absent. Otherwise calls `prompt-context-injector.py` and emits `hookSpecificOutput.additionalContext`.
-- **`prompt-context-injector.py`** — Python procedure (uv). Accepts `--prompt`, `--transcript-path`, `--cwd`. Parses last 10 transcript messages, extracts candidate entity names (files, components, feature areas), runs Glob/Grep to resolve them, formats a structured context block. Exits 0 on success; writes context JSON to stdout.
-- **`hooks/statusline.sh`** — statusline script. Reads the sentinel file; outputs `◈ REFINE ON` (with ANSI green) or nothing when off. Configured in user's `settings.json` under `statusLine`.
-- **`hooks/hooks.json`** — registers `UserPromptSubmit` hook pointing at `prompt-enricher.sh`.
+- [x] **`commands/refine.md`** — `/ii:refine` slash command. Checks if `.ii/config/refine-mode` exists; toggles it (create or delete). Reports new state to user.
+- [x] **`prompt-enricher.sh`** — `UserPromptSubmit` shell hook. Exits immediately if `.ii/config/refine-mode` is absent. Otherwise calls `prompt-context-injector.py` and emits `hookSpecificOutput.additionalContext`.
+- [x] **`prompt-context-injector.py`** — Python procedure (uv). Accepts `--prompt`, `--transcript-path`, `--cwd`. Parses last 10 transcript messages, extracts candidate entity names (files, components, feature areas), runs Glob/Grep to resolve them, formats a structured context block. Exits 0 on success; writes context JSON to stdout.
+- [x] **`hooks/statusline.sh`** — statusline script. Reads the sentinel file; outputs `◈ REFINE ON` (with ANSI green) or nothing when off. Configured in user's `settings.json` under `statusLine`.
+- [x] **`hooks/hooks.json`** — registers `UserPromptSubmit` hook pointing at `prompt-enricher.sh`.
 
 ### Design decisions
 
@@ -422,7 +425,7 @@ Output: plain text to stdout, ANSI colors supported (`\033[32m` green, `\033[33m
 
 ### Current state
 
-**Composable segment architecture landed 2026-04-16.** `lib/statusline/` ships as a first-class ii primitive: an orchestrator script (`lib/statusline/statusline.sh`) sources numbered segment files in order. Built-in segments: `10-base.sh` (user/dir/model/ctx), `20-ii-refine.sh` (refine-mode indicator), `30-ii-pipeline.sh` (pipeline run indicator). Users drop additional segment scripts into `lib/statusline/user-segments/`; segments listed in `lib/statusline/disabled-segments` are skipped. This replaces the previous monolithic `hooks/statusline.sh`.
+**Composable segment architecture landed 2026-04-16.** `lib/statusline/` ships as a first-class ii primitive: the orchestrator (`lib/statusline/statusline.sh`) reads stdin once, exports `$II_STATUSLINE_INPUT`, then runs each enabled segment as a `bash` subprocess in glob order and joins non-empty outputs with `  |  `. Built-in segments under `lib/statusline/segments/`: `10-base.sh` (user@host, dir, git, model, ctx%, vim mode), `20-ii-refine.sh` (refine-mode indicator), `30-ii-pipeline.sh` (pipeline run indicator). Users drop additional segment scripts into `lib/statusline/user-segments/`; segments listed by basename in `lib/statusline/disabled-segments` are skipped. Installed via `lib/scripts/install-statusline.sh`. This replaces the previous monolithic `hooks/statusline.sh`.
 
 Registered in `.claude/settings.local.json` (project-level) for the ii dev repo. Users of consuming projects configure it once via the snippet printed by `/ii:refine`.
 
@@ -430,7 +433,7 @@ Registered in `.claude/settings.local.json` (project-level) for the ii dev repo.
 
 ### Planned indicators
 
-These all extend `hooks/statusline.sh` — no new files needed unless noted.
+These are implemented by adding a new numbered segment to `lib/statusline/segments/` (built-in) or dropping a script into `lib/statusline/user-segments/` (project-local). No changes to the orchestrator or `settings.json` are needed.
 
 #### Pipeline progress (`▶ PIPELINE step 3/10 · step-id`)
 
@@ -452,7 +455,7 @@ Show whether the ii dashboard is reachable. The dashboard server writes `.ii/con
 
 ### Design principles for new indicators
 
-1. **Composite only** — everything goes in `hooks/statusline.sh`. One command, one config entry, no per-feature scripts to wire up.
+1. **Segment-per-concern** — each indicator lives in its own numbered segment file under `lib/statusline/segments/` (or `user-segments/`). The orchestrator is unchanged; one `settings.json` entry covers all segments.
 2. **Fast** — total execution including all `jq` calls must stay < 30ms. No network calls, no `uv run`, no subprocess spawns beyond `jq`.
 3. **Graceful** — if a sentinel or state file is missing, the indicator simply doesn't render. No errors, no fallback text.
 4. **Dim when inactive** — features that are off or idle show dim text (not nothing), so users know they exist. Example: `◈ REFINE OFF (/ii:refine to turn on)`.

@@ -1,13 +1,41 @@
 ---
-last_updated: 2026-04-16T00:00:00Z
-last_commit: 4a4496f7ec90e260bcbac0a276d6ffa084095ac0
+last_updated: 2026-04-16T20:00:00Z
+last_commit: a59cddc
 ---
 
 # Current State
 
-**Phase:** Iteration 3.5 — Multi-project dashboard **fully landed and working**. `npm run check` exits 0.
+**Phase:** Iteration 3 Phase 3.1 — **Pipeline runner now functional end-to-end** (first successful live run 2026-04-16, session `f0696309-d542-459b-ad94-a3c61b117914`, all 10 steps of `pipelines/example.pipeline.yaml` executed through the Haiku orchestrator, `state.json` status `completed`, `steps_executed: 8` with two `when:`-skipped). Uncommitted working tree on `master`.
 
-**Previous phase:** Iteration 3 Phase 3 — Runner implementation **landed** (commits c1085ae → 01b0045). Unit tests green; live E2E / parallel-isolation / 10-step Haiku-reliability tests not yet run in a fresh CC session.
+**Previous phase:** Iteration 3.5 — Multi-project dashboard fully landed and working. `npm run check` exits 0.
+
+**Previous phase:** Iteration 3 Phase 3 — Runner implementation landed (commits c1085ae → 01b0045). Unit tests green; live E2E proved out 2026-04-16 via Phase 3.1 debug pass (below).
+
+## Iteration 3 Phase 3.1 — runner debug pass (2026-04-16)
+
+First successful end-to-end live run of the pipeline runner in a fresh CC session. Session `f0696309-d542-459b-ad94-a3c61b117914` executed all 10 steps of `pipelines/example.pipeline.yaml` (`example` pipeline, version 3) through `run_subagent`, terminating on `confirm_done`. Final `state.json`: `status: completed`, `steps_executed: 8` (two steps skipped by `when:` clauses). This is the first live proof that the runner works — the Haiku-reliability smoke test flagged as the gating risk in the Phase 3 spec. Fixes below are all uncommitted on `master`.
+
+**1. Removed the step-guard hook entirely.**
+- Deleted `hooks/pipeline-step-guard.sh`.
+- Edited `hooks/hooks.json` — the PreToolUse `.*` entry now registers only `pipeline-observer.sh` (guard reference removed).
+- Why: the guard was enforcing step-level `context.allowed_tools` against the orchestrator's own dispatch calls (`Task`/`Skill`/`Bash`), blocking Haiku from spawning subagents whenever a step declared narrowing. Runtime permission enforcement is deferred; narrowing is now advisory (enforced via prompt when/if re-introduced). Static narrowing validation via `check-pipeline-narrowing.py` still runs in the `!<bash>` setup block.
+
+**2. Fixed the orchestrator skill (`skills/pipeline-run/SKILL.md`).**
+- Removed `disable-model-invocation: true` from frontmatter — this flag was preventing Haiku from ever being invoked after the setup blocks emitted their dispatch JSON. Pipeline never actually ran until this was removed.
+- Added `ToolSearch` to `allowed-tools`: `TaskCreate`/`TaskUpdate` are deferred tools in this harness; Haiku needs `ToolSearch` to fetch their schemas before calling them. Without it, Haiku reached for `Agent`/`Task` as a fallback to "load schemas," which derailed the run.
+- Rewrote the `## Your job` section: explicit `tool` → action table (`Bash`, `AskUserQuestion`, `SlashCommand`, `Task`, `Skill`) making clear ONLY `"tool": "Task"` means spawn a subagent, everything else Haiku does itself. Clarifies how to process `<todo-init>` (call `TaskCreate` directly, once per entry), the loop (apply `todo_updates` mechanically via `TaskUpdate`, dispatch next tool per rules), and how to handle `summarize_previous`.
+
+**3. Fixed `pipeline-advance.py` (`.claude/primitives/procedures/pipeline-advance.py`).** Three bugs exposed by the first successful run plus an `events.jsonl` fix:
+
+- **Env-var interpolation.** `${CLAUDE_PLUGIN_ROOT}` and `${CLAUDE_PROJECT_DIR}` were being left as literal placeholders for shell expansion, but CC's `Bash` tool doesn't expose those to its shell. Now resolved at dispatch-build time from the advancer's own environment. New `ENV_VARS` set replaces the old `PASSTHROUGH_VARS`; procedure-step dispatch builds the command with an absolute plugin-root path. Dies explicitly if `CLAUDE_PLUGIN_ROOT` isn't set when building a procedure dispatch.
+- **Subagent/skill output capture.** `extract_outcome` now returns `(exit_code, answer, output_text)` — a 3-tuple. For `subagent` and `skill` step types, the flattened `tool_response.content` is returned as `output_text`. `cmd_advance` stores it as `step_result["output"]` when non-empty. The `summarize_previous` blob attached to the next dispatch now includes `"output"`, giving Haiku real content to summarize for `display: true` steps (previously only metadata was included, so display prints had nothing to summarize from).
+- **`AskUserQuestion` answer extraction.** The tool_response shape is `{"questions": [...], "answers": {<question_text>: <answer_string>}, "annotations": {...}}` — confirmed by inspecting recorded session JSONL at `~/.claude/projects/-Users-caronex--claude-dev-plugins-ii/`. The top-level `content` string is narrative ("User has answered your questions: ...") and must not be treated as the answer. Previously `extract_outcome` used `content.strip()` as the answer, which either returned narration or bleed-through text from a prior assistant turn (this is why `confirm_done.answer` in the first successful run contained a subagent markdown blob instead of "yes"/"no"). Now prefers `tool_response["answers"]` (single value for single-question asks; joined with ` | ` for multi-question), falls back to `selected_option`, and only uses `content` if short (<200 chars), single-line, and not the "User has answered" narration prefix.
+- **`events.jsonl` creation.** `cmd_init` now touches `run_dir/events.jsonl` after creating `step-outputs/`. The observer hook's `[[ ! -f $events_file ]]` guard meant no events were being logged for any run — the file simply didn't exist. Now the observer logs `tool_pre` / `tool_post` entries as designed.
+
+**What's still NOT done in Phase 3 after this pass:**
+- **Parallel-isolation test.** Two concurrent runs still not exercised to verify the session_id keying works.
+- **Runs view reads `events.jsonl`.** Dashboard still renders mock data from `lib/mock.ts`.
+- **Live E2E against `feature-scaffold.pipeline.yaml` specifically.** Not yet re-run with the `example` fixes in place, but the fixes were all schema-general so feature-scaffold should now work too.
 
 ## Iteration 3.5 — Multi-project dashboard (fully landed)
 
@@ -20,7 +48,7 @@ Multiple CC projects can now connect to a single running dashboard instance simu
 - **Scanner hardening: `parseFrontmatter` fallback** (`lib/server/primitives.ts`) — Skills or other primitives with unquoted `colon: value` patterns in their frontmatter (e.g. a description containing `Triggers on: something`) caused gray-matter to throw a YAML parse error. `parseMd`'s try/catch swallowed it silently, dropping the primitive from scan results entirely. Fix: extracted a `parseFrontmatter()` helper that catches YAML errors and falls back to line-by-line regex extraction, recovering whatever fields it can. Primitives with malformed frontmatter now surface with degraded (but present) metadata rather than being silently dropped. Also fixed the root cause: `Alphaengage/.claude/skills/gamification-domain-planner/SKILL.md` had an unquoted `Triggers on:` in its description — now quoted.
 
 **New server modules:**
-- `dashboard/src/lib/server/projects.ts` — in-memory project registry. `registerProject()` / `getProjects()` / `getFirstProject()`. Auto-registers `II_PROJECT_ROOT` at module load.
+- `dashboard/src/lib/server/projects.ts` — in-memory project registry. `registerProject()` / `getProjects()` / `getProject()` / `getFirstProject()`. Auto-registers `II_PROJECT_ROOT` at module load.
 - `dashboard/src/routes/api/projects/+server.ts` — `GET /api/projects` (list) + `POST /api/projects` (register; validates absolute path + directory exists; starts watcher for new root).
 - `dashboard/src/lib/utils/initials.ts` — `projectInitials()` utility (single word → first letter; multi-word → first letters of first two words, max 2 chars).
 
@@ -63,14 +91,33 @@ Six model-invoked skills under `skills/`, each covering the create + test + veri
 - `authoring-hooks/SKILL.md` — hooks (`hooks/hooks.json`)
 - `authoring-mcp-servers/SKILL.md` — MCP servers (`.mcp.json`)
 - `authoring-procedures/SKILL.md` — deterministic `uv` Python scripts (`.claude/primitives/procedures/<name>.py`); landed and verified 2026-04-14
+- `authoring-statusline/SKILL.md` — statusline segments (`lib/statusline/user-segments/*.sh`). Covers creating, disabling, re-enabling, and removing segments; the `$II_STATUSLINE_INPUT` env-var contract; the `disabled-segments` skip list; ANSI color usage; and registration via `install-statusline.sh`. Includes two worked examples (cost segment, rate-limit warning) and a testing recipe. Landed 2026-04-16.
 
 Each is ~115–125 lines, written to the six-section template (When / Create / Test / Verify / Guide / Tune). **Not yet verified** against positive/negative trigger phrases in a fresh `cc` session.
 
 ### `implement` skill
-`skills/implement/SKILL.md` — Sonnet, `context: fork`. Executes PM-produced implementation prompts: reads the prompt handed to it, carries out the described changes, and reports results back to the caller. Paired with the PM skill to close the plan → implement loop without manual copy-paste.
+`skills/implement/SKILL.md` — `model: sonnet`, `context: fork`, `effort: medium`. Executes PM-produced implementation prompts in an isolated fork, keeping the planning conversation clean. Triggered by: "implement this", "go ahead", "run the plan", or a pasted spec with explicit deliverables, constraints, and named files. Procedure: read every listed file before writing, implement in spec order, honour all scope constraints hard, verify each deliverable, report one line per deliverable. Does not update `docs/` unless the spec explicitly instructs it. Paired with the PM skill to close the plan → implement loop without manual copy-paste.
+
+### Refine Mode — codebase context injection (fully landed)
+
+`/ii:refine` command + `UserPromptSubmit` hook + Python procedure. When enabled, every prompt is automatically enriched with relevant file excerpts from the project codebase before Claude processes it.
+
+**Toggle command:** `commands/refine.md` — checks whether `.ii/config/refine-mode` exists in `$PWD`, creates or deletes it, reports new state, and (on first enable) prints the `statusLine` settings snippet if the key is not yet configured.
+
+**Hook:** `hooks/prompt-enricher.sh` — `UserPromptSubmit` shell hook. No-op unless `.ii/config/refine-mode` exists in the project `cwd` (project-scoped, not plugin-scoped). Calls `prompt-context-injector.py` via `uv run`; wraps its output in the `hookSpecificOutput.additionalContext` envelope. Any failure exits 0 — the hook never blocks the user's prompt.
+
+**Procedure:** `.claude/primitives/procedures/prompt-context-injector.py` — standalone `uv` Python script (no model calls). Accepts `--prompt`, `--transcript-path`, `--cwd`. Logic:
+- Parses last 10 user+assistant messages from the JSONL transcript for conversational context
+- Extracts candidate entity names via regex: backtick-quoted tokens, path fragments, PascalCase/camelCase compounds, extension-bearing tokens, plain words (filtered against a stopword list)
+- Resolves candidates to files: first tries `git ls-files` (gitignore-aware), falls back to recursive walk skipping `SKIP_DIRS` (`node_modules`, `.git`, `.svelte-kit`, etc.)
+- Scores matches (exact filename = 100, exact stem = 80, substring = 60/50), depth-penalises deeper paths, falls back to content search for high-value candidates not matched by name
+- Formats up to 5 files, up to 40 lines each, capped at 8 KB total, as a `## Prompt Context` markdown block
+- Emits `{"additionalContext": "<block or empty string>"}` to stdout
+
+**Statusline integration:** `lib/statusline/20-ii-refine.sh` (part of the composable statusline system) reads the same sentinel and renders `◈ REFINE ON` (green) or nothing when off.
 
 ### Composable statusline primitive
-`lib/statusline/` — orchestrator + numbered segment files. The orchestrator (`lib/statusline/statusline.sh`) sources segments in lexicographic order. Built-in segments: `10-base.sh` (user/dir/model/ctx baseline), `20-ii-refine.sh` (refine-mode indicator), `30-ii-pipeline.sh` (pipeline run indicator). Drop zone: `lib/statusline/user-segments/` for project-specific additions. Skip list: `lib/statusline/disabled-segments` — any filename listed there is silently skipped by the orchestrator. Segments read session context from the `$II_STATUSLINE_INPUT` env var (set by the orchestrator from stdin). Installed via `scripts/install-statusline.sh` (wired into `ii:init`).
+`lib/statusline/` — orchestrator + numbered segment files. The orchestrator (`lib/statusline/statusline.sh`) reads stdin once, exports it as `$II_STATUSLINE_INPUT`, then runs each enabled segment as a subprocess via `bash` in glob (lexicographic) order, collecting non-empty outputs and joining them with `  |  `. Built-in segments live under `lib/statusline/segments/`: `10-base.sh` (user@host, dir, git branch+status flags, model, ctx%, vim mode, agent name), `20-ii-refine.sh` (◈ REFINE ON/OFF indicator), `30-ii-pipeline.sh` (▶ PIPELINE indicator when a run dir exists for the session). Drop zone: `lib/statusline/user-segments/` — any `.sh` file placed here is run after built-in segments. Skip list: `lib/statusline/disabled-segments` — plain text file, one segment basename per line; matching segments are silently skipped. Segments read session context from the `$II_STATUSLINE_INPUT` env var set by the orchestrator. Installed via `lib/scripts/install-statusline.sh` (wired into `ii:init`).
 
 ### PM skill
 `skills/pm/SKILL.md` — the PM role that authors these docs. Used via `/ii:pm`. Now versioning-aware: reads `last_updated`/`last_commit` on doc load, offers refresh when SHA lags HEAD, and has a `### 6. Doc Versioning` subsection documenting the convention.
@@ -79,6 +126,9 @@ Each is ~115–125 lines, written to the six-section template (When / Create / T
 `commands/improve-skill.md` — user-invocable slash command that reflects on the current session and automatically improves the most recently used skill file.
 
 **Design:** User-triggered only. Agent reflects on knowledge it had to find on its own, unclear/missing steps, and instructions it deviated from. Writes directly to the skill file — no confirmation. Infers target from the last `Skill` tool call; if multiple distinct skills were used and ambiguous, asks the user to clarify; if an argument is provided, uses it directly. Free edit scope: no restrictions, but accurate content must not be removed. Omits `context: fork` — must run in the main session to access conversation history. `model: sonnet`, `effort: medium`, `allowed-tools: [Read, Edit, Glob]`.
+
+### `test-model-switch` skill (test fixture)
+`skills/test-model-switch/SKILL.md` — throwaway test fixture. `model: haiku`, `disable-model-invocation: true`. Used to verify that skill frontmatter model-switching and `disable-model-invocation` flag work correctly. Not a user-facing skill; exists solely as a test probe.
 
 ### Docs write-back pipeline (landed 2026-04-14)
 - `commands/update-docs.md` — user-facing slash command. Thin dispatcher that routes to the `docs-updater` subagent and summarizes changes back to the user in ≤3 bullets.
@@ -140,8 +190,15 @@ Each is ~115–125 lines, written to the six-section template (When / Create / T
 - Run: `npm test` (vitest 4.1.x, first version with Vite 8 peer dep support)
 - **UI not manually verified in browser** — headless environment; graph logic verified via API responses only (`/api/pipelines/feature-scaffold` returns 14 nodes, 13 edges, 14-node runSeq)
 
-**Demo pipeline:**
-- `.ii/pipelines/feature-scaffold.pipeline.yaml` — 10-step demo pipeline seeded from the schema spec example (validates cleanly via `uv run validate-pipeline.py`)
+**Example pipelines:**
+
+Two locations ship example YAML files:
+
+- **Project-local (`.ii/pipelines/`)** — seeded into every project by `ii:init`. Contains:
+  - `feature-scaffold.pipeline.yaml` — 10-step real-world pipeline (parse ticket → spec → implement → lint → optional commit). Exercises `procedure`, `skill`, `subagent`, `command`, and `input` step types with `when:` gating and a `next:` loop-back edge. Validates cleanly via `uv run validate-pipeline.py`.
+
+- **Plugin-packaged (`pipelines/` inside the ii plugin repo)** — built-in pipelines resolved by `pipeline-advance.py`'s fallback lookup when no same-named file exists in the project's `.ii/pipelines/`. Contains:
+  - `pipeline-features-example.pipeline.yaml` — comprehensive schema showcase (10 steps). Exercises every schema feature: all five step types, `when:` with `all:` / `any:` / `not:` operators, context narrowing (`allowed-tools` + `paths`), `verify:`, `on_fail:`, `maxRetries`, `next:`, and every built-in interpolation variable. Intended as an authoring reference, not a production workflow.
 
 **Example procedure:**
 `.claude/primitives/procedures/list-primitives.py` — first real procedure artifact, lists primitives using the ii data model. Dogfoods the `authoring-procedures` skill.
@@ -216,17 +273,20 @@ All seven runner primitives from the rewritten spec have shipped across five com
   - Tool-response extraction: `tool_response.is_error` as the anchor field at line 327.
   - Retry counter semantics: increment at line 516, delete-on-branch-out at line 528, revisit-fresh logic at lines 540–541.
   - State mutation, `when:` evaluation, `next:`/`on_fail:` branching, terminal detection, summary formatting.
+  - **Pipeline path resolution** (`resolve_pipeline_path()`, lines 57–68): checks `.ii/pipelines/<name>.pipeline.yaml` in the project working directory first; falls back to `$CLAUDE_PLUGIN_ROOT/pipelines/<name>.pipeline.yaml` if not found. This lets any project override or extend a built-in pipeline by dropping a same-named file in its `.ii/pipelines/` directory. If neither location has the file, the function calls `die_internal` with a message naming both checked paths.
 - `.claude/primitives/procedures/check-pipeline-narrowing.py` — static narrowing validator. Rejects `context:` blocks loosening the referenced primitive's ceiling. 5/5 tests passing.
 - `hooks/pipeline-step-guard.sh` — PreToolUse, unbypassable narrowing enforcement via bridge file.
 - `hooks/pipeline-observer.sh` — Pre+PostToolUse, appends events to `events.jsonl`.
 - `hooks/pipeline-advancer.sh` — PostToolUse, shells out to `pipeline-advance.py --advance` and wraps stdout in `additionalContext`.
 - `hooks/pipeline-session-cleanup.sh` — SessionEnd, removes bridge file, marks interrupted runs aborted.
-- `hooks/hooks.json` — all four hooks registered: PreToolUse (guard + observer), PostToolUse (observer + advancer), SessionEnd (cleanup).
+- `hooks/prompt-enricher.sh` — UserPromptSubmit, injects codebase context for entities named in the user's prompt. No-op unless `.ii/config/refine-mode` exists in the project `cwd`; when active, calls `prompt-context-injector.py` and returns `additionalContext` via `hookSpecificOutput`. Registered in `hooks.json` under `UserPromptSubmit` (no matcher — fires on every prompt submit).
+- `hooks/hooks.json` — all hooks registered: PreToolUse (guard + observer), PostToolUse (observer + advancer), UserPromptSubmit (prompt-enricher), SessionEnd (cleanup).
 - `tests/procedures/test_pipeline_advance.sh` — 32 unit tests covering init + advance modes, bridge file, linear fall-through, when-skip, retry-to-on_fail, verify-chain, terminal detection.
 - `tests/procedures/test_check_pipeline_narrowing.sh` — 5 unit tests covering no-context, valid subset, tool-not-in-primitive, unrestricted primitive, missing-file.
 
 **What's still NOT done in Phase 3:**
-- **Live E2E in a fresh CC session.** `/pipeline:run feature-scaffold` has not been run against a real Claude Code session to verify Haiku actually dispatches the `<dispatch>` blobs correctly across multiple turns. This is the Haiku-reliability smoke test — the first acceptance criterion flagged as a risk in the spec and the plan.
+- **Task-trigger conflation fix (landed 2026-04-16).** The `pipeline-advancer` hook previously fired on `.*` PostToolUse matcher, including `TaskCreate`/`TaskUpdate` calls during init — incorrectly advancing pipeline state from task-management events. Fixed by adding a task-tool guard to both `pipeline-advancer.sh` and `pipeline-observer.sh`: when `tool_name` is `TaskCreate`, `TaskUpdate`, `TaskList`, or `TaskGet`, both hooks exit 0 immediately. Haiku remains the executor of task operations (CC model tools cannot be called from shell), but the hook is the authority: it emits `todo_updates` in `<dispatch>` blobs and Haiku applies them mechanically. Haiku's role: init tasks, execute step tools, apply todo_updates, report — nothing more. `skills/pipeline-run/SKILL.md` prose tightened to reflect this. Hook tests: 17/17 passing (`tests/hooks/test_pipeline_hooks.sh`).
+- **Live E2E in a fresh CC session — landed 2026-04-16.** Session `f0696309-d542-459b-ad94-a3c61b117914` executed all 10 steps of `pipelines/example.pipeline.yaml` end-to-end; `state.json` status `completed`, `steps_executed: 8` with two `when:`-skipped. Required the debug pass documented in the Phase 3.1 section above (step-guard removal, skill frontmatter fix, four `pipeline-advance.py` bugs). `feature-scaffold.pipeline.yaml` not yet re-run with the fixes in place but fixes were schema-general.
 - **Parallel isolation test.** Two concurrent runs have not been exercised to verify the session_id keying works.
 - **Runs view in dashboard.** Still renders mock data from `lib/mock.ts`; does not read `.ii/runs/<session_id>/events.jsonl`. This is the Phase 3 dashboard follow-on task and is the last item on the plan.
 
@@ -242,7 +302,7 @@ The runner design was rewritten in a PM session on 2026-04-14 (after the previou
 - **State.json no longer stores `stdout` / `stderr`.** New schema interpolation surface is `exit_code` / `success` / `answer` only; state.json mirrors that.
 
 **Still open (remaining Phase 3 work):**
-- **Live E2E / Haiku-reliability smoke.** No fresh-session `/pipeline:run feature-scaffold` execution yet.
+- **Live E2E / Haiku-reliability smoke — landed 2026-04-16** (session `f0696309`, `pipelines/example.pipeline.yaml`, 8/10 steps executed, two `when:`-skipped, `status: completed`). See Phase 3.1 debug-pass section above for the fixes required to get there.
 - **Parallel isolation test.** Two concurrent runs not yet exercised.
 - **Runs view wires to `events.jsonl`.** Dashboard still renders mock data from `lib/mock.ts`. This is the Phase 3 dashboard follow-on.
 
