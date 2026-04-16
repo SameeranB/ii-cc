@@ -1,6 +1,6 @@
 ---
-last_updated: 2026-04-15T18:00:00Z
-last_commit: 01b0045
+last_updated: 2026-04-16T21:00:00Z
+last_commit: 602dee2
 ---
 
 # Pipelines
@@ -24,14 +24,14 @@ The canonical schema spec is `docs/superpowers/specs/2026-04-14-ii-pipeline-sche
 The files below shipped at 79688e2 against the OLD schema (six step types, `outputs: [...]`, free-form `condition:`, `context.mcp`). They are being rewritten by a separate subagent in parallel with this doc update. The shape described above is the target; the list below is the artifact inventory.
 
 - **JSON Schema** — `schemas/pipeline.schema.json`. JSON Schema draft 2020-12. Being rewritten: drop `display`, drop `outputs:`, replace `condition:` (string) with `when:` (structured tree), drop `context.mcp`, add `verify:` field.
-- **Structural validator** — `.claude/primitives/procedures/validate-pipeline.py`. Single-file `uv` script (PEP 723 deps: `pyyaml==6.0.2`, `jsonschema==4.23.0`). Positional path arg.
+- **Structural validator** — `primitives/procedures/validate-pipeline.py` (plugin-shipped; resolved at runtime via `$CLAUDE_PLUGIN_ROOT/primitives/procedures/validate-pipeline.py`). Single-file `uv` script (PEP 723 deps: `pyyaml==6.0.2`, `jsonschema==4.23.0`). Positional path arg.
   - Exit contract (preserved): `0 + stdout "OK"` on success; `2 + stderr "invalid: <msg>"` on validation failure; `1 + stderr "internal error: <msg>"` on internal failure.
   - Existing checks (preserved): file readable, YAML parses to mapping, JSON Schema match, unique step ids, every `next:` / `on_fail:` target resolves (literal `self` allowed), `name:` matches filename stem under `.ii/pipelines/`.
   - **New checks to add:** walk every `when:` recursively; every leaf `step:` references a previously-declared step (no forward refs); every leaf `answer:` references an `input`-type step; empty `all:` / `any:` arrays rejected.
   - **Not checked:** `verify:` procedure names are not cross-referenced against the filesystem (that's a runner-time concern).
 - **Test corpus** — `tests/fixtures/pipelines/` + `tests/procedures/test_validate_pipeline.sh`. Being rewritten to cover: every step type, `context` block, `when:` operators and leaves, `verify:` usage; plus negative fixtures for forward-ref in `when:`, `answer:` on non-input steps, empty operator arrays, narrowing violation shape, and the pre-existing invalid cases.
 - **Authoring skill** — `skills/authoring-pipelines/SKILL.md`. **Tech debt:** still references `display`, `outputs:`, and free-form `condition:` strings. Needs a rewrite pass to match the new schema.
-- **Scaffold command** — `commands/pipelines/new.md`. **Tech debt:** the minimal scaffold it emits is OLD-schema YAML. Needs to be updated so `/pipelines:new <name>` produces a file that passes the reworked validator.
+- **Scaffold skill** — `skills/pipeline-new/SKILL.md`. **Tech debt:** the minimal scaffold it emits is OLD-schema YAML. Needs to be updated so `pipeline-new <name>` produces a file that passes the reworked validator.
 - **Directory conventions** — `.ii/pipelines/{.gitkeep,README.md}` and `.ii/runs/{.gitkeep,README.md}`. Unchanged by the redesign.
 
 ## Phase 2 surface (landed 2026-04-14)
@@ -92,9 +92,9 @@ Composer UI wire-up. All items shipped and verified (30 tests passing, `npm run 
 
 Runner shipped across five commits (c1085ae → 01b0045). Unit tests green: `test_pipeline_advance.sh` 32/32, `test_check_pipeline_narrowing.sh` 5/5. Live E2E, parallel-isolation, and 10-step Haiku-reliability smoke tests are NOT yet run in a fresh CC session — the runner has been verified at the unit layer but not end-to-end against real Claude Code.
 
-### `/pipeline:run` command
+### `pipeline-run` skill
 
-`commands/pipelines/run.md`. Frontmatter: `model: haiku`, `effort: low`, `disable-model-invocation: true`, narrow `allowed-tools` (Read, Bash, Task, Skill, SlashCommand, TaskCreate, TaskUpdate, Write, AskUserQuestion).
+`skills/pipeline-run/SKILL.md`. Frontmatter: `model: haiku`, `disable-model-invocation: true`, narrow `allowed-tools` (Read, Bash, Task, Skill, SlashCommand, TaskCreate, TaskUpdate, Write, AskUserQuestion).
 
 Body is two `!<bash>` SETUP lines followed by ~15 lines of prose:
 1. `!uv run .../check-pipeline-narrowing.py --pipeline .ii/pipelines/${1}.pipeline.yaml`
@@ -104,7 +104,7 @@ Both `!<bash>` lines execute at command expansion time; their stdout is inlined 
 
 ### `pipeline-advance.py` — the intelligence
 
-`.claude/primitives/procedures/pipeline-advance.py`. Single-file `uv` script. Two modes:
+`primitives/procedures/pipeline-advance.py` (plugin-shipped; resolved at runtime via `$CLAUDE_PLUGIN_ROOT/primitives/procedures/pipeline-advance.py`). Single-file `uv` script. Two modes:
 
 **`--init` mode.** Parses `.ii/pipelines/<name>.pipeline.yaml`, creates `.ii/runs/<session_id>/` and `step-outputs/`, writes initial `state.json`, resolves step 0's interpolation against state, writes bridge file if step 0 has a `context:` block, emits `<todo-init>{tasks:[...]}</todo-init>` (lines 443–445) followed by the first `<dispatch>` blob.
 
@@ -112,7 +112,7 @@ Both `!<bash>` lines execute at command expansion time; their stdout is inlined 
 
 ### `check-pipeline-narrowing.py`
 
-`.claude/primitives/procedures/check-pipeline-narrowing.py`. Static validator. Walks every `context:` block on subagent/skill steps, resolves the referenced primitive file, verifies `allowed-tools` / `paths` are a subset. Exit 0 pass, 2 violation, 1 internal error. 5/5 unit tests passing.
+`primitives/procedures/check-pipeline-narrowing.py` (plugin-shipped; resolved at runtime via `$CLAUDE_PLUGIN_ROOT/primitives/procedures/check-pipeline-narrowing.py`). Static validator. Walks every `context:` block on subagent/skill steps, resolves the referenced primitive file, verifies `allowed-tools` / `paths` are a subset. Exit 0 pass, 2 violation, 1 internal error. 5/5 unit tests passing.
 
 ### Hooks
 
@@ -123,12 +123,22 @@ Registered in `hooks/hooks.json`:
 
 All four hooks exit 0 silently when `.ii/runs/<session_id>/` doesn't exist (the session isn't a pipeline run — they don't interfere with non-pipeline CC usage).
 
+`pipeline-advancer.sh` and `pipeline-observer.sh` both include a task-tool guard: when `tool_name` is `TaskCreate`, `TaskUpdate`, `TaskList`, or `TaskGet`, the hook exits 0 immediately. This prevents task management calls (which Haiku executes mechanically as instructed by `<dispatch>` blobs) from being mistaken for pipeline step executions. Tasks are a status mirror only — the hook is the sole authority on state transitions.
+
 ### Runtime state files
 
 - `.ii/runs/<session_id>/state.json` — mutable run state. Shape: `{pipeline, version, session_id, args, started_at, completed_at, status, current_step, steps_executed, max_steps, state: {<step_id>: {exit_code, success, answer?}}, retry_counts: {<step_id>: N}}`. Written by `pipeline-advance.py` (both modes) and by `pipeline-session-cleanup.sh` on abort.
 - `.ii/runs/<session_id>/events.jsonl` — append-only tool event log. One JSON object per line. Written by `pipeline-observer.sh` (tool_pre, tool_post), `pipeline-advance.py --init` (run_start), `pipeline-advance.py --advance` (step_start, step_end, step_skipped, run_end), and `pipeline-session-cleanup.sh` (run_aborted).
 - `.ii/runs/<session_id>/step-outputs/` — optional; one file per step with the full tool response dump.
 - `/tmp/pipeline-<session_id>.config.json` — bridge file. Written by `pipeline-advance.py` before each step with a `context:` block; truncated to `{}` or deleted for steps without. Read by `pipeline-step-guard.sh` on every PreToolUse.
+
+### `display: boolean` step field
+
+When a step carries `display: true`, the runner signals the orchestrator to narrate that step's result before proceeding.
+
+- **Schema.** `display: boolean` is an optional property on every step type in `schemas/pipeline.schema.json`.
+- **`pipeline-advance.py` behavior.** After processing a completed step, if `current_step.get('display')` is truthy, `pipeline-advance.py` attaches a `summarize_previous` object to the next `<dispatch>` blob. Shape: `{step_id, step_type, success, answer?, exit_code?}` — only `answer` (input steps) and `exit_code` (procedure/command steps) are included when present.
+- **`pipeline-run` skill behavior.** Haiku checks each incoming `<dispatch>` blob for a `summarize_previous` key. When present, it prints a plain-language summary of the previous step's result to the user before dispatching the next tool. This gives users visibility into intermediate outcomes without requiring a separate `input` step.
 
 ### Tagged JSON contracts
 
@@ -139,7 +149,7 @@ Two shapes Haiku parses, both tagged for reliability under `effort: low`:
 
 ### Known limitations (Phase 3 v1)
 
-- **Not yet proven end-to-end in a fresh CC session.** Unit tests cover all branches but the Haiku-dispatching-from-additionalContext loop is only validated under simulated hook responses in the test harness. Needs a real `/pipeline:run feature-scaffold` run.
+- **Not yet proven end-to-end in a fresh CC session.** Unit tests cover all branches but the Haiku-dispatching-from-additionalContext loop is only validated under simulated hook responses in the test harness. Needs a real `pipeline-run feature-scaffold` invocation.
 - **`input` step halts.** The command body's `AskUserQuestion` path is declared in `allowed-tools` but the advancer does not yet emit dispatch blobs for `input` steps. First pipeline that needs `input` will drive the implementation.
 - **No refusal / wrong-output / timeout detection.** Observability-first posture — failures surface in the dashboard Runs view instead of being caught automatically.
 - **Runs view still mock.** Dashboard does not yet read `.ii/runs/<session_id>/events.jsonl`. Follow-on task from the Phase 3 plan.

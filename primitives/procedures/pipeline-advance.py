@@ -192,7 +192,7 @@ def build_dispatch(
         dispatch = {
             "tool": "Bash",
             "args": {
-                "command": f"uv run {plugin_root}/.claude/primitives/procedures/{proc_name}.py {args_str}",
+                "command": f"uv run {plugin_root}/primitives/procedures/{proc_name}.py {args_str}",
                 "description": f"Run procedure {proc_name}",
             },
         }
@@ -305,9 +305,9 @@ def run_verify(
 
     for proc_name in verify_procs:
         if plugin_root:
-            proc_path = f"{plugin_root}/.claude/primitives/procedures/{proc_name}.py"
+            proc_path = f"{plugin_root}/primitives/procedures/{proc_name}.py"
         else:
-            proc_path = f".claude/primitives/procedures/{proc_name}.py"
+            proc_path = f"primitives/procedures/{proc_name}.py"
 
         try:
             result = subprocess.run(

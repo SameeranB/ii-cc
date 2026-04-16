@@ -7,7 +7,7 @@
 set -u
 
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-PROCEDURE="$REPO_ROOT/.claude/primitives/procedures/validate-pipeline.py"
+PROCEDURE="$REPO_ROOT/primitives/procedures/validate-pipeline.py"
 FIXTURE_DIR="$REPO_ROOT/tests/fixtures/pipelines"
 
 pass=0

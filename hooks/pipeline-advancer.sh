@@ -22,6 +22,11 @@ if [[ ! -d "$run_dir" ]]; then
   exit 0
 fi
 
+# Task management calls are state mirrors, not step executions — never advance on them
+if [[ "$tool_name" =~ ^(TaskCreate|TaskUpdate|TaskList|TaskGet)$ ]]; then
+  exit 0
+fi
+
 # Write tool_input and tool_response to temp files
 tool_input_file=$(mktemp)
 tool_response_file=$(mktemp)
@@ -29,7 +34,7 @@ tool_response_file=$(mktemp)
 echo "$tool_input" > "$tool_input_file"
 echo "$tool_response" > "$tool_response_file"
 
-advance_script="${CLAUDE_PLUGIN_ROOT}/.claude/primitives/procedures/pipeline-advance.py"
+advance_script="${CLAUDE_PLUGIN_ROOT}/primitives/procedures/pipeline-advance.py"
 
 # Call the advance script
 advance_output=""

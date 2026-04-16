@@ -5,7 +5,7 @@ description: Use when the user asks to create, edit, or review an ii pipeline YA
 
 # Authoring ii Pipelines
 
-An ii pipeline is a YAML file at `.ii/pipelines/<name>.pipeline.yaml` that sequences Claude Code primitives (procedures, subagents, skills, commands) plus structural `input` / `display` steps. Pipelines are validated structurally by `validate-pipeline.py` and executed by `/pipeline:run` (Phase 3 runner).
+An ii pipeline is a YAML file at `.ii/pipelines/<name>.pipeline.yaml` that sequences Claude Code primitives (procedures, subagents, skills, commands) plus structural `input` / `display` steps. Pipelines are validated structurally by `validate-pipeline.py` and executed by the `pipeline-run` skill.
 
 Canonical references — consult these before authoring anything:
 - Schema spec: `docs/superpowers/specs/2026-04-14-ii-pipeline-schema-design.md`
@@ -15,13 +15,13 @@ Canonical references — consult these before authoring anything:
 ## When to use
 
 Use this skill when the user wants to:
-- Create a new pipeline from scratch (often kicked off by `/pipelines:new <name>`).
+- Create a new pipeline from scratch (often kicked off by the `pipeline-new` skill).
 - Add, remove, or reorder steps in an existing pipeline.
 - Add a `context:` narrowing block to a `subagent` or `skill` step.
 - Diagnose a pipeline that `validate-pipeline` rejects.
 
 Do NOT use this skill when the user asks about:
-- Executing a pipeline — that's `/pipeline:run` (Phase 3).
+- Executing a pipeline — that's the `pipeline-run` skill.
 - Writing a new primitive (subagent, skill, command, procedure) — those have dedicated `authoring-*` skills.
 - UI rendering of pipelines on the Composer canvas — Phase 2 work.
 
@@ -46,17 +46,18 @@ steps:
 - Every step has a unique `id` matching `^[a-z_][a-z0-9_]*$`.
 - `type` is one of: `procedure`, `subagent`, `skill`, `command`, `input`, `display`.
 - `context:` blocks are allowed only on `subagent` and `skill` steps, and only with the sub-fields `allowed-tools`, `paths`, `mcp`. Never `model`, `effort`, `hooks`, `memory`.
+- `display: true` on any step causes the runner to narrate the step's result to the user (in plain language) before advancing to the next step. Omit it for steps where silent execution is fine.
 
 ### Step-type cheat sheet
 
-| Type | Required fields | Outputs model |
-|---|---|---|
-| `procedure` | `procedure` (name) | auto: `stdout`, `stderr`, `exit_code` |
-| `subagent` | `subagent` (name), `prompt` | declared via `outputs: [...]` |
-| `skill` | `skill` (name), `prompt` | declared via `outputs: [...]` |
-| `command` | `command` (e.g. `/spec:create`) | auto: `stdout` |
-| `input` | `kind` (`text`/`select`), `key`, `message` (+ `options` when `kind: select`) | auto: the field named by `key` |
-| `display` | `message` | — |
+| Type | Required fields | Optional fields | Outputs model |
+|---|---|---|---|
+| `procedure` | `procedure` (name) | `display: true` | auto: `stdout`, `stderr`, `exit_code` |
+| `subagent` | `subagent` (name), `prompt` | `display: true` | declared via `outputs: [...]` |
+| `skill` | `skill` (name), `prompt` | `display: true` | declared via `outputs: [...]` |
+| `command` | `command` (e.g. `/spec:create`) | `display: true` | auto: `stdout` |
+| `input` | `kind` (`text`/`select`), `key`, `message` (+ `options` when `kind: select`) | — | auto: the field named by `key` |
+| `display` | `message` | — | — |
 
 ### Variable interpolation
 
@@ -83,7 +84,7 @@ A step references an *existing* primitive by name. **Author the primitive first*
 After writing the file, validate it immediately:
 
 ```bash
-uv run .claude/primitives/procedures/validate-pipeline.py .ii/pipelines/<name>.pipeline.yaml
+uv run ${CLAUDE_PLUGIN_ROOT}/primitives/procedures/validate-pipeline.py .ii/pipelines/<name>.pipeline.yaml
 ```
 
 Exit 0 and stdout `OK` → the file is structurally sound.
@@ -102,7 +103,7 @@ So a file that validates can still fail at run time — this is expected for Pha
 Before handing back to the user, verify by inspection:
 
 - [ ] File lives at `.ii/pipelines/<name>.pipeline.yaml` and `name:` matches the stem.
-- [ ] Every referenced primitive exists. Check `agents/<name>.md` for subagents, `skills/<name>/SKILL.md` for skills, `commands/<path>.md` for commands, `.claude/primitives/procedures/<name>.py` for procedures.
+- [ ] Every referenced primitive exists. Check `agents/<name>.md` for subagents, `skills/<name>/SKILL.md` for skills, `commands/<path>.md` for commands, `.claude/primitives/procedures/<name>.py` (user-scope) or `<plugin-root>/primitives/procedures/<name>.py` (plugin-shipped) for procedures.
 - [ ] Every `${steps.<id>.<field>}` references a step that runs before the reference point (either via linear order or via `next:`/`on_fail:` arrival) and declares the field in its `outputs:` list (or the field is auto-exposed for its type).
 - [ ] The pipeline has at least one terminal path — a step with no `next:` that is reachable and is the end of the array or has all downstream steps gated by `condition:`.
 - [ ] `validate-pipeline.py` exits 0.
@@ -112,9 +113,9 @@ Before handing back to the user, verify by inspection:
 Once the pipeline validates, the user still needs to drive execution. For Phase 1 (pre-runner), the instructions are:
 
 1. Inspect the file: `cat .ii/pipelines/<name>.pipeline.yaml`.
-2. Validate: `uv run .claude/primitives/procedures/validate-pipeline.py .ii/pipelines/<name>.pipeline.yaml`.
+2. Validate: `uv run ${CLAUDE_PLUGIN_ROOT}/primitives/procedures/validate-pipeline.py .ii/pipelines/<name>.pipeline.yaml`.
 3. Dry-trace by hand: walk the steps array, resolving `condition:` and `next:` manually, to convince yourself the happy path terminates and the failure branches land somewhere sensible.
-4. Phase 3 landing note: `/pipeline:run <name> <args>` will execute the pipeline once the runner is shipped. Don't wire any execution path in Phase 1 — the runner does not exist yet.
+4. Use the `pipeline-run` skill to execute the pipeline: invoke it with `<name> <args>`.
 
 ## 5. Tune on feedback
 

@@ -1,6 +1,6 @@
 ---
-last_updated: 2026-04-16T20:00:00Z
-last_commit: a59cddc
+last_updated: 2026-04-16T21:00:00Z
+last_commit: 602dee2
 ---
 
 # Current State
@@ -25,7 +25,7 @@ First successful end-to-end live run of the pipeline runner in a fresh CC sessio
 - Added `ToolSearch` to `allowed-tools`: `TaskCreate`/`TaskUpdate` are deferred tools in this harness; Haiku needs `ToolSearch` to fetch their schemas before calling them. Without it, Haiku reached for `Agent`/`Task` as a fallback to "load schemas," which derailed the run.
 - Rewrote the `## Your job` section: explicit `tool` → action table (`Bash`, `AskUserQuestion`, `SlashCommand`, `Task`, `Skill`) making clear ONLY `"tool": "Task"` means spawn a subagent, everything else Haiku does itself. Clarifies how to process `<todo-init>` (call `TaskCreate` directly, once per entry), the loop (apply `todo_updates` mechanically via `TaskUpdate`, dispatch next tool per rules), and how to handle `summarize_previous`.
 
-**3. Fixed `pipeline-advance.py` (`.claude/primitives/procedures/pipeline-advance.py`).** Three bugs exposed by the first successful run plus an `events.jsonl` fix:
+**3. Fixed `pipeline-advance.py` (`primitives/procedures/pipeline-advance.py`).** Three bugs exposed by the first successful run plus an `events.jsonl` fix:
 
 - **Env-var interpolation.** `${CLAUDE_PLUGIN_ROOT}` and `${CLAUDE_PROJECT_DIR}` were being left as literal placeholders for shell expansion, but CC's `Bash` tool doesn't expose those to its shell. Now resolved at dispatch-build time from the advancer's own environment. New `ENV_VARS` set replaces the old `PASSTHROUGH_VARS`; procedure-step dispatch builds the command with an absolute plugin-root path. Dies explicitly if `CLAUDE_PLUGIN_ROOT` isn't set when building a procedure dispatch.
 - **Subagent/skill output capture.** `extract_outcome` now returns `(exit_code, answer, output_text)` — a 3-tuple. For `subagent` and `skill` step types, the flattened `tool_response.content` is returned as `output_text`. `cmd_advance` stores it as `step_result["output"]` when non-empty. The `summarize_previous` blob attached to the next dispatch now includes `"output"`, giving Haiku real content to summarize for `display: true` steps (previously only metadata was included, so display prints had nothing to summarize from).
@@ -106,7 +106,7 @@ Each is ~115–125 lines, written to the six-section template (When / Create / T
 
 **Hook:** `hooks/prompt-enricher.sh` — `UserPromptSubmit` shell hook. No-op unless `.ii/config/refine-mode` exists in the project `cwd` (project-scoped, not plugin-scoped). Calls `prompt-context-injector.py` via `uv run`; wraps its output in the `hookSpecificOutput.additionalContext` envelope. Any failure exits 0 — the hook never blocks the user's prompt.
 
-**Procedure:** `.claude/primitives/procedures/prompt-context-injector.py` — standalone `uv` Python script (no model calls). Accepts `--prompt`, `--transcript-path`, `--cwd`. Logic:
+**Procedure:** `primitives/procedures/prompt-context-injector.py` — standalone `uv` Python script (no model calls). Resolved at runtime via `$CLAUDE_PLUGIN_ROOT/primitives/procedures/prompt-context-injector.py`. Accepts `--prompt`, `--transcript-path`, `--cwd`. Logic:
 - Parses last 10 user+assistant messages from the JSONL transcript for conversational context
 - Extracts candidate entity names via regex: backtick-quoted tokens, path fragments, PascalCase/camelCase compounds, extension-bearing tokens, plain words (filtered against a stopword list)
 - Resolves candidates to files: first tries `git ls-files` (gitignore-aware), falls back to recursive walk skipping `SKIP_DIRS` (`node_modules`, `.git`, `.svelte-kit`, etc.)
@@ -201,7 +201,7 @@ Two locations ship example YAML files:
   - `pipeline-features-example.pipeline.yaml` — comprehensive schema showcase (10 steps). Exercises every schema feature: all five step types, `when:` with `all:` / `any:` / `not:` operators, context narrowing (`allowed-tools` + `paths`), `verify:`, `on_fail:`, `maxRetries`, `next:`, and every built-in interpolation variable. Intended as an authoring reference, not a production workflow.
 
 **Example procedure:**
-`.claude/primitives/procedures/list-primitives.py` — first real procedure artifact, lists primitives using the ii data model. Dogfoods the `authoring-procedures` skill.
+`primitives/procedures/list-primitives.py` — first real procedure artifact, lists primitives using the ii data model. Dogfoods the `authoring-procedures` skill.
 
 **Canvas prototype:**
 `.canvas/` (live at `http://localhost:55464`) and `.ii/research/prototype.jsx` — the React prototype this dashboard session was derived from. Now superseded by the SvelteKit implementation for the Primitives and Composer views.
@@ -268,13 +268,13 @@ All seven runner primitives from the rewritten spec have shipped across five com
 
 **Landed artifacts:**
 - `commands/pipelines/run.md` — `/pipeline:run` slash command with `model: haiku`, `effort: low`, narrow `allowed-tools`. Body has `!<bash>` SETUP lines calling `check-pipeline-narrowing.py` and `pipeline-advance.py --init`, followed by the prose instructing Haiku to process `<todo-init>` then `<dispatch>` and loop.
-- `.claude/primitives/procedures/pipeline-advance.py` — the intelligence. Both `--init` and `--advance` modes. Implements:
+- `primitives/procedures/pipeline-advance.py` — the intelligence. Both `--init` and `--advance` modes. Implements:
   - TodoWrite init contract: emits `<todo-init>{tasks:[...]}</todo-init>` tagged JSON at lines 443–445.
   - Tool-response extraction: `tool_response.is_error` as the anchor field at line 327.
   - Retry counter semantics: increment at line 516, delete-on-branch-out at line 528, revisit-fresh logic at lines 540–541.
   - State mutation, `when:` evaluation, `next:`/`on_fail:` branching, terminal detection, summary formatting.
   - **Pipeline path resolution** (`resolve_pipeline_path()`, lines 57–68): checks `.ii/pipelines/<name>.pipeline.yaml` in the project working directory first; falls back to `$CLAUDE_PLUGIN_ROOT/pipelines/<name>.pipeline.yaml` if not found. This lets any project override or extend a built-in pipeline by dropping a same-named file in its `.ii/pipelines/` directory. If neither location has the file, the function calls `die_internal` with a message naming both checked paths.
-- `.claude/primitives/procedures/check-pipeline-narrowing.py` — static narrowing validator. Rejects `context:` blocks loosening the referenced primitive's ceiling. 5/5 tests passing.
+- `primitives/procedures/check-pipeline-narrowing.py` — static narrowing validator. Rejects `context:` blocks loosening the referenced primitive's ceiling. 5/5 tests passing.
 - `hooks/pipeline-step-guard.sh` — PreToolUse, unbypassable narrowing enforcement via bridge file.
 - `hooks/pipeline-observer.sh` — Pre+PostToolUse, appends events to `events.jsonl`.
 - `hooks/pipeline-advancer.sh` — PostToolUse, shells out to `pipeline-advance.py --advance` and wraps stdout in `additionalContext`.
@@ -325,6 +325,12 @@ The runner design was rewritten in a PM session on 2026-04-14 (after the previou
 
 ## Blockers / open questions
 - Primary next decision: finish hardening the authoring skills (complete Phase 1 primitive layer) before pivoting to wiring the canvas to live primitive files, or parallelize.
+
+## Procedures relocation — shipped primitive (landed 2026-04-16)
+
+The 6 plugin-packaged procedures moved from `<ii-repo>/.claude/primitives/procedures/` to `<ii-repo>/primitives/procedures/` so they ship with the plugin. Moved files: `pipeline-advance.py`, `check-pipeline-narrowing.py`, `validate-pipeline.py`, `prompt-context-injector.py`, `list-primitives.py`, `scan-transcripts.py`. Empty `.claude/primitives/` tree removed. Runtime repointed across `pipeline-advance.py` (dispatch/verify path builders), `hooks/prompt-enricher.sh`, `hooks/pipeline-advancer.sh`, dashboard `primitives.ts` plugin-scope root, and 4 test scripts. Authoring docs updated in `skills/authoring-procedures/SKILL.md` (rewrote location block to distinguish plugin-shipped `$CLAUDE_PLUGIN_ROOT/primitives/procedures/` from consumer user-scope `.claude/primitives/procedures/`), `skills/pipeline-run`, `pipeline-new`, `authoring-pipelines`, `automation-manager`, and `.ii/pipelines/README.md`. Bug fix uncovered by move: `validate-pipeline.py` schema-path resolution corrected from `parents[3]` to `parents[2]` for the new shallower location.
+
+**Convention codified:** plugin-root dirs (e.g. `primitives/`, `pipelines/`, `skills/`, `agents/`) ship with the plugin; `.claude/` and `.ii/` at the ii repo root are dev-only dogfooding artifacts. Consumer projects author their own procedures at `.claude/primitives/procedures/` matching the user-scope convention for skills/agents.
 
 ## Uncommitted changes
 ```

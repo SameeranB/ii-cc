@@ -8,7 +8,12 @@ description: Use when creating a new procedure for a project that uses the ii pl
 A procedure is a **deterministic `uv` Python script** that runs outside the model. It has no LLM calls, no hidden nondeterminism, and no side effects beyond those declared in its docstring. Procedures exist for workflow steps where the model must not decide anything — only execute.
 
 Plugin path: `/Users/caronex/.claude/dev-plugins/ii/`
-Procedures live in: `.claude/primitives/procedures/<name>.py` **in the target project** — not in this plugin repo. The only procedure stored in the plugin is the reference example at `skills/authoring-procedures/example/hello.py`.
+
+**Procedure locations (two kinds):**
+- **Shipped plugin procedures** live in the plugin repo at `<plugin-root>/primitives/procedures/<name>.py` and are referenced at runtime as `$CLAUDE_PLUGIN_ROOT/primitives/procedures/<name>.py`.
+- **Consumer/user-authored procedures** live in the consumer project at `.claude/primitives/procedures/<name>.py` (user-scope convention, matching `.claude/skills/`, `.claude/agents/`).
+
+This skill's scaffold guidance targets the consumer/user-scope path by default. If you are authoring a procedure to ship with the ii plugin itself, place it under `<plugin-root>/primitives/procedures/` instead.
 
 ## When to use
 

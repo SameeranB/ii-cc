@@ -167,9 +167,9 @@ function scanScope(sr: ScopeRoot): Primitive[] {
 		}
 	}
 
-	// --- procedures (project/user: .claude/primitives/procedures/*.py; plugins: probably same) ---
+	// --- procedures (plugin: <plugin-root>/primitives/procedures/*.py; project/user: .claude/primitives/procedures/*.py) ---
 	const proceduresDir = scope === 'plugin'
-		? join(root, '.claude', 'primitives', 'procedures')
+		? join(root, 'primitives', 'procedures')
 		: join(primitiveBase, 'primitives', 'procedures');
 	if (existsSync(proceduresDir)) {
 		for (const f of glob(proceduresDir, /\.py$/)) {

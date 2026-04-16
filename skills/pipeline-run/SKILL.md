@@ -29,12 +29,12 @@ if [ ! -f "$PIPELINE_PATH" ]; then
   ls .ii/pipelines/*.pipeline.yaml 2>/dev/null | sed 's|.ii/pipelines/||;s|.pipeline.yaml||' || echo "  (none)"
   exit 1
 fi
-CLAUDE_PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT}" uv run ${CLAUDE_PLUGIN_ROOT}/.claude/primitives/procedures/check-pipeline-narrowing.py --pipeline "$PIPELINE_PATH"
+CLAUDE_PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT}" uv run ${CLAUDE_PLUGIN_ROOT}/primitives/procedures/check-pipeline-narrowing.py --pipeline "$PIPELINE_PATH"
 ```
 
 ```!
 read -r PIPELINE_NAME EXTRA_ARGS <<< "$ARGUMENTS"
-CLAUDE_PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT}" uv run ${CLAUDE_PLUGIN_ROOT}/.claude/primitives/procedures/pipeline-advance.py --init --pipeline "$PIPELINE_NAME" --args "${EXTRA_ARGS:-}" --session ${CLAUDE_SESSION_ID}
+CLAUDE_PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT}" uv run ${CLAUDE_PLUGIN_ROOT}/primitives/procedures/pipeline-advance.py --init --pipeline "$PIPELINE_NAME" --args "${EXTRA_ARGS:-}" --session ${CLAUDE_SESSION_ID}
 ```
 
 ## Your job

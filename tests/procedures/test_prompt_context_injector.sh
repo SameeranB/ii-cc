@@ -5,7 +5,7 @@
 set -u
 
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-PROCEDURE="$REPO_ROOT/.claude/primitives/procedures/prompt-context-injector.py"
+PROCEDURE="$REPO_ROOT/primitives/procedures/prompt-context-injector.py"
 
 pass=0
 fail=0

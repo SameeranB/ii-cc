@@ -1,6 +1,6 @@
 ---
-last_updated: 2026-04-14T18:00:00Z
-last_commit: 79688e2
+last_updated: 2026-04-16T21:00:00Z
+last_commit: 602dee2
 ---
 
 # Hooks Architecture — Pipeline Runtime Layer
@@ -64,6 +64,16 @@ Claude Code hooks are the enforcement and observability layer for pipeline execu
 
 ---
 
+## Prompt Enricher — Refine Mode Context Injection (landed 2026-04-16)
+
+**Hook:** `UserPromptSubmit` (no matcher — fires on every prompt submit)  
+**Script:** `hooks/prompt-enricher.sh`  
+**What it does:** Before the user's message reaches the model, checks whether `.ii/config/refine-mode` exists in the project's `cwd`. If Refine Mode is off the hook exits 0 and is transparent. When active, it passes the prompt and transcript path to `$CLAUDE_PLUGIN_ROOT/primitives/procedures/prompt-context-injector.py` (via `uv run`) and returns the procedure's `additionalContext` blob wrapped in `hookSpecificOutput`. This injects relevant codebase context for entities named in the prompt without the user having to manually reference files.  
+**Failure mode:** Any error in the script or procedure causes a silent `exit 0` — the hook never blocks a user message.  
+**Registered in `hooks.json`:** Under the `UserPromptSubmit` key with no matcher field (runs unconditionally, but the script's own guard makes it a no-op when Refine Mode is off).
+
+---
+
 ## Summary: What the runner does vs. what hooks do
 
 | Concern | Runner | Hook |
@@ -77,5 +87,6 @@ Claude Code hooks are the enforcement and observability layer for pipeline execu
 | Run bookkeeping | | ✓ Session lifecycle hooks |
 | Retry logic | | ✓ PostToolUseFailure |
 | DAG ordering enforcement | | ✓ PreToolUse (state check) |
+| Prompt context enrichment (Refine) | | ✓ UserPromptSubmit |
 
 The runner stays dumb by design. Hooks are where the intelligence lives.

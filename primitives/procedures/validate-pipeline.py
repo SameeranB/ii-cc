@@ -20,7 +20,7 @@ Exit codes:
     2   validation error (structural or cross-reference).
 
 Self-test:
-    uv run .claude/primitives/procedures/validate-pipeline.py tests/fixtures/pipelines/valid-minimal.pipeline.yaml
+    uv run ${CLAUDE_PLUGIN_ROOT}/primitives/procedures/validate-pipeline.py tests/fixtures/pipelines/valid-minimal.pipeline.yaml
     # -> prints "OK", exit 0
 """
 
@@ -84,7 +84,7 @@ def find_schema() -> Path:
         if candidate.exists():
             return candidate
     here = Path(__file__).resolve()
-    candidate = here.parents[3] / "schemas" / "pipeline.schema.json"
+    candidate = here.parents[2] / "schemas" / "pipeline.schema.json"
     if candidate.exists():
         return candidate
     die_internal(f"could not locate pipeline.schema.json (tried {candidate})")

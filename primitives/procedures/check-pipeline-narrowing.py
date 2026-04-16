@@ -19,7 +19,7 @@ Exit codes:
     2   narrowing violation — context grants capabilities not declared by primitive.
 
 Self-test:
-    uv run .claude/primitives/procedures/check-pipeline-narrowing.py --pipeline tests/fixtures/pipelines/narrowing-valid-subset.pipeline.yaml
+    uv run ${CLAUDE_PLUGIN_ROOT}/primitives/procedures/check-pipeline-narrowing.py --pipeline tests/fixtures/pipelines/narrowing-valid-subset.pipeline.yaml
     # -> prints "OK", exit 0
 """
 

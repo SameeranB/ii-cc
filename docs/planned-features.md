@@ -1,6 +1,6 @@
 ---
-last_updated: 2026-04-16T20:00:00Z
-last_commit: a59cddc
+last_updated: 2026-04-16T21:00:00Z
+last_commit: 602dee2
 ---
 
 # Planned Features
@@ -281,7 +281,7 @@ User describes a problem or friction point ("this keeps failing", "I always have
 
 ### Transcript scanner procedure
 
-`uv` Python script at `.claude/primitives/procedures/scan-transcripts.py`
+`uv` Python script at `primitives/procedures/scan-transcripts.py` (plugin-shipped; resolved at runtime via `$CLAUDE_PLUGIN_ROOT/primitives/procedures/scan-transcripts.py`)
 
 **Inputs (CLI args or env):**
 - `--project-path` — the actual fs path to analyze (default: current `$PWD`)
@@ -308,9 +308,85 @@ User describes a problem or friction point ("this keeps failing", "I always have
 }
 ```
 
-The primitive inventory (step 2) comes from the existing `list-primitives` procedure (`.claude/primitives/procedures/list-primitives.py`). The skill calls both procedures independently and holds both outputs in context simultaneously for cross-referencing. The two procedures are deliberately kept separate — `list-primitives` is reusable across other skills and agents; `scan-transcripts` is reusable anywhere session pattern analysis is needed. The automation manager skill is the orchestrator, not the implementation.
+The primitive inventory (step 2) comes from the existing `list-primitives` procedure (`primitives/procedures/list-primitives.py`, plugin-shipped). The skill calls both procedures independently and holds both outputs in context simultaneously for cross-referencing. The two procedures are deliberately kept separate — `list-primitives` is reusable across other skills and agents; `scan-transcripts` is reusable anywhere session pattern analysis is needed. The automation manager skill is the orchestrator, not the implementation.
 
 Cost note: reading 10 sessions of ~200 records each = ~2000 JSON lines. The procedure does all parsing locally (no model calls); the skill then interprets the structured output. Total model cost is the skill call itself, not the transcript scan.
+
+### Semantic analyzer (planned — supersedes lexical scan for suggestion quality)
+
+The existing `scan-transcripts.py` is a cheap lexical pass: bash-stem counts, 3-tool sliding windows, and 6-word-prefix clustering of user messages. It surfaces repetition but cannot tell you *what the user is doing* — planning style, which libraries recur, which codebase domains get touched, whether subagent orchestration is linear or fan-out.
+
+A second procedure — `analyze-transcripts-llm.py` — drives an LLM over a **reduced trace** of each session and writes a structured profile to `docs/automation-profile.yaml`. The `automation-manager` skill prefers this profile when fresh; the lexical scan remains as a zero-cost fallback.
+
+The analyzer runs in **five staged phases** — four programmatic, one LLM. The programmatic phases do the real compression; the LLM is reserved for pattern synthesis.
+
+**Phase 1 — Programmatic filter (pure Python, per session).**
+
+Drop all assistant messages and system messages entirely. From each remaining record, keep only structured signals:
+- `model` used in the session
+- `skill_invocations` — every `Skill` tool call with its `skill` and `args`
+- `file_reads` — every path passed to `Read`
+- `file_writes` — every path passed to `Edit`, `Write`, `NotebookEdit`
+- `tool_invocations` — ordered list of tool names (one per tool_use block)
+- `bash_commands` — every `Bash.command` first line
+- `mcp_invocations` — every `mcp__*` tool call with server + method + input summary
+- `user_messages` — full text of user turns (including slash-command args)
+- `subagent_prompts` — the `prompt` field from every `Agent` call + `subagent_type`
+
+Output: one structured dict per session. Assistant prose is gone; JSONL typically shrinks 20–50×.
+
+**Phase 2 — File-frequency analysis (pure Python, cross-session).**
+
+Aggregate `file_reads` across all sessions. Identify:
+- **Hot files** — paths read in ≥N sessions (candidates for inlining into a skill).
+- **Read clusters** — sets of files repeatedly read together in the same session (candidates for a skill that bundles the context and removes the Read step).
+- **Business-domain groupings** — cluster hot files by top-level directory or path pattern (`src/auth/*`, `src/payments/*`, etc.).
+- **Architecture-level groupings** — by filename pattern (`*.schema.*`, `*.test.*`, migrations, etc.).
+
+Output: a `file_signals` block with hot files, clusters, and groupings. This is the most important programmatic output — clustered reads are the strongest signal for "this should be a skill."
+
+**Phase 3 — Library + external-dependency extraction (Haiku agent).**
+
+Feed each session's Phase-1 output to a Haiku call. The model returns structured JSON:
+- `libraries` — frameworks/libs in play (sveltekit, fastapi, vercel-ai-sdk, ...)
+- `external_clients` — third-party SDKs / services (firecrawl, openai, stripe, ...)
+- `codebase_subdomains` — the business areas touched (auth, payments, ingestion, ...)
+
+Haiku is scoped narrowly here — one small structured extraction per session, cached by session UUID. Failures log-and-skip.
+
+**Phase 4 — Per-session bundle (programmatic).**
+
+Merge Phase 1 + Phase 3 outputs into a per-session bundle. Attach the cross-session file_signals (Phase 2) to the top level of the payload.
+
+**Phase 5 — Opus synthesis (single 1M-context call, low thinking effort).**
+
+Prompt contents:
+- The taxonomy + feature schemas from `automation-profile.yaml`
+- The `list-primitives.py` output (existing coverage, for suppression)
+- The cross-session `file_signals` block
+- Every per-session bundle that fits (most recent first; drop silently when context is exhausted)
+
+Opus's job is **pattern → solution**, not classification:
+- Identify agentic-development patterns in this codebase
+- Flag file clusters that should become skills (with proposed skill names + contents)
+- Flag repeated workflow patterns (tool sequences, user-intent recurrences) that should become pipelines
+- Flag recurring bash / mcp commands that should become procedures
+- Cross-reference against `list-primitives.py` → "create new" vs "extend existing"
+- Output per-session domain classification + features (as a byproduct, since it has the traces anyway)
+
+Opus emits the full structured profile in one shot. Sessions that don't fit are dropped for this run.
+
+**Cost ceiling:** bounded by one Opus 1M call + N cached Haiku calls (one per new session). Re-runs skip already-cached sessions, so steady-state cost is ~1 Opus call + a handful of Haiku calls. Programmatic phases carry the load.
+
+**LLM execution vehicle:** `claude -p --output-format json --model <model>` in headless mode, spawned by the procedure. Models are configured via the `models` section of `automation-profile.yaml`.
+
+**Domain taxonomy (fixed, extensible via YAML):** `development`, `database`, `deployment`, `documentation`, `testing`, `library-usage`, `cli-usage`, `debugging`, `refactoring`, `infrastructure`, `other`. Each domain declares its own feature schema in the YAML so new domains can be added without code changes.
+
+**Canonical file:** `docs/automation-profile.yaml` — see that file for the full schema (taxonomy, per-domain feature schemas, per-session cache, aggregate profile, model config).
+
+**Open design questions (for the implementer):**
+- Invalidation beyond "new session UUID": do we re-analyze when the taxonomy or feature schema changes? (Recommend: yes, bump a `schema_version` in the YAML and invalidate on mismatch.)
+- Partial-failure handling — if the single Opus call fails, the whole refresh fails; the procedure should leave the existing `automation-profile.yaml` intact (no partial writes) and exit non-zero. Haiku summarization failures on individual sessions should log and drop that session from the Opus prompt.
 
 ### `recommended-automations.md` format
 
@@ -464,6 +540,7 @@ Show whether the ii dashboard is reachable. The dashboard server writes `.ii/con
 ---
 
 ## Ideas / Unscheduled
+- [ ] **`implement-interactive` sibling skill** — duplicate of `skills/implement/SKILL.md` without `context: fork` and `agent: general-purpose`, so implementation runs in the main session and the user can steer mid-flight. Keep the original forked variant for fire-and-forget; use the interactive one when the plan is likely to need course-correction. Trigger on "implement this interactively", "build this, I want to steer", or explicit `/ii:implement-interactive`. Cost: ~5 min (copy + frontmatter edit + disambiguate descriptions so trigger routing picks the right one).
 - [ ] **PM agent as a tracked primitive** — the `pm` skill is itself a primitive and could appear in the Library, dogfooding the dashboard on its own construction.
 - [ ] **Pipeline templates** — seed new projects with hardened pipelines (feature scaffold, PR review, lint-gate-commit) as a starting point.
 - [ ] **Context score as first-class metric** — A/B view: before/after a pipeline edit, show token delta. Makes tuning visible.

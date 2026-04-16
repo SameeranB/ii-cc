@@ -16,7 +16,7 @@ transcript_path=$(echo "$input" | jq -r '.transcript_path // empty')
 
 [[ -z "$prompt" ]] && exit 0
 
-injector="${CLAUDE_PLUGIN_ROOT}/.claude/primitives/procedures/prompt-context-injector.py"
+injector="${CLAUDE_PLUGIN_ROOT}/primitives/procedures/prompt-context-injector.py"
 
 # Never let this hook block the user's message. Any failure → silent no-op.
 output=$(uv run "$injector" \

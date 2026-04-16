@@ -5,7 +5,7 @@ set -euo pipefail
 
 # Resolve the ii plugin root
 II_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-SCRIPT="${II_ROOT}/.claude/primitives/procedures/check-pipeline-narrowing.py"
+SCRIPT="${II_ROOT}/primitives/procedures/check-pipeline-narrowing.py"
 
 # Track test results
 TESTS_PASSED=0

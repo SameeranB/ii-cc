@@ -5,7 +5,8 @@
 set -u
 
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-PROCEDURE="$REPO_ROOT/.claude/primitives/procedures/pipeline-advance.py"
+PROCEDURE="$REPO_ROOT/primitives/procedures/pipeline-advance.py"
+export CLAUDE_PLUGIN_ROOT="$REPO_ROOT"
 FIXTURE_DIR="$REPO_ROOT/tests/fixtures/pipelines"
 
 pass=0
