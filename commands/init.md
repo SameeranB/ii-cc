@@ -27,8 +27,9 @@ Do not think. Do not explore the codebase. Do not read files. Do not list direct
    - `docs/planned-features.md` → frontmatter + `# Planned Features\n\n_To be filled in._\n`
    - `docs/tech-debt.md` → frontmatter + `# Tech Debt\n\n_To be filled in._\n`
    - `docs/codebase_docs/README.md` → frontmatter + `# Codebase Documentation Index\n\n_To be filled in._\n`
-4. Run the statusline installer: `bash "${CLAUDE_PLUGIN_ROOT}/lib/scripts/install-statusline.sh"`. This is idempotent and safe to run multiple times. If it fails, silently skip it.
-5. Report the result in this exact shape and nothing else:
+4. Seed `docs/automation-profile.yaml` ONLY if it does not already exist: `test -e docs/automation-profile.yaml || cp "${CLAUDE_PLUGIN_ROOT}/lib/templates/automation-profile.yaml" docs/automation-profile.yaml`. This file is the canonical store for the semantic transcript analyzer (taxonomy + per-session cache + aggregate profile). Do NOT add frontmatter — the file has its own `schema_version` field.
+5. Run the statusline installer: `bash "${CLAUDE_PLUGIN_ROOT}/lib/scripts/install-statusline.sh"`. This is idempotent and safe to run multiple times. If it fails, silently skip it.
+6. Report the result in this exact shape and nothing else:
 
 ```
 Initialized .ii/
@@ -40,6 +41,7 @@ Initialized docs/
 ├── current-state.md
 ├── planned-features.md
 ├── tech-debt.md
+├── automation-profile.yaml
 └── codebase_docs/
     └── README.md
 ```

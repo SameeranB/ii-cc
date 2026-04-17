@@ -71,6 +71,45 @@ else
 fi
 
 echo ""
+echo "=== pipeline-advancer.sh — task-tool guard ==="
+
+# Test 5b: TaskCreate with active run dir → exit 0 silently, state.json unchanged
+mkdir -p ".ii/runs/${SESSION}"
+echo '{"pipeline":"test","session_id":"'"$SESSION"'","current_step":"step_a","status":"running","state":{},"retry_counts":{},"steps_executed":0,"max_steps":50}' > ".ii/runs/${SESSION}/state.json"
+state_before=$(cat ".ii/runs/${SESSION}/state.json")
+output=$(echo '{"session_id":"'"$SESSION"'","tool_name":"TaskCreate","tool_input":{},"tool_response":{}}' | "$HOOKS_DIR/pipeline-advancer.sh" 2>&1)
+state_after=$(cat ".ii/runs/${SESSION}/state.json")
+if [[ -z "$output" ]]; then
+  pass "TaskCreate with active run dir → no additionalContext output"
+else
+  fail "TaskCreate with active run dir → expected no output, got: $output"
+fi
+if [[ "$state_before" == "$state_after" ]]; then
+  pass "TaskCreate with active run dir → state.json unchanged"
+else
+  fail "TaskCreate with active run dir → state.json was modified unexpectedly"
+fi
+rm -rf ".ii/runs/${SESSION}"
+
+# Test 5c: TaskUpdate with active run dir → exit 0 silently, state.json unchanged
+mkdir -p ".ii/runs/${SESSION}"
+echo '{"pipeline":"test","session_id":"'"$SESSION"'","current_step":"step_a","status":"running","state":{},"retry_counts":{},"steps_executed":0,"max_steps":50}' > ".ii/runs/${SESSION}/state.json"
+state_before=$(cat ".ii/runs/${SESSION}/state.json")
+output=$(echo '{"session_id":"'"$SESSION"'","tool_name":"TaskUpdate","tool_input":{},"tool_response":{}}' | "$HOOKS_DIR/pipeline-advancer.sh" 2>&1)
+state_after=$(cat ".ii/runs/${SESSION}/state.json")
+if [[ -z "$output" ]]; then
+  pass "TaskUpdate with active run dir → no additionalContext output"
+else
+  fail "TaskUpdate with active run dir → expected no output, got: $output"
+fi
+if [[ "$state_before" == "$state_after" ]]; then
+  pass "TaskUpdate with active run dir → state.json unchanged"
+else
+  fail "TaskUpdate with active run dir → state.json was modified unexpectedly"
+fi
+rm -rf ".ii/runs/${SESSION}"
+
+echo ""
 echo "=== pipeline-observer.sh ==="
 
 # Test 6: No events.jsonl → exit 0 silently
@@ -101,6 +140,26 @@ if [[ "$event" == "tool_post" ]]; then
   pass "PostToolUse → appends tool_post"
 else
   fail "PostToolUse → expected tool_post event, got: $line"
+fi
+
+# Test 8b: TaskCreate with events.jsonl → does not append to event log
+count_before=$(wc -l < ".ii/runs/${SESSION}/events.jsonl")
+echo '{"session_id":"'"$SESSION"'","tool_name":"TaskCreate","hook_event_name":"PostToolUse"}' | "$HOOKS_DIR/pipeline-observer.sh" 2>&1
+count_after=$(wc -l < ".ii/runs/${SESSION}/events.jsonl")
+if [[ "$count_before" == "$count_after" ]]; then
+  pass "TaskCreate → not logged as pipeline step event"
+else
+  fail "TaskCreate → expected no new event line, but count changed from $count_before to $count_after"
+fi
+
+# Test 8c: TaskUpdate with events.jsonl → does not append to event log
+count_before=$(wc -l < ".ii/runs/${SESSION}/events.jsonl")
+echo '{"session_id":"'"$SESSION"'","tool_name":"TaskUpdate","hook_event_name":"PreToolUse"}' | "$HOOKS_DIR/pipeline-observer.sh" 2>&1
+count_after=$(wc -l < ".ii/runs/${SESSION}/events.jsonl")
+if [[ "$count_before" == "$count_after" ]]; then
+  pass "TaskUpdate → not logged as pipeline step event"
+else
+  fail "TaskUpdate → expected no new event line, but count changed from $count_before to $count_after"
 fi
 
 echo ""

@@ -11,7 +11,7 @@ Uses `model: sonnet` because improvement requires reflection and editorial judgm
 
 You are a skill editor improving an ii skill based on what you observed in this session.
 
-The plugin root is `/Users/caronex/.claude/dev-plugins/ii/`. Skill files live at `skills/<name>/SKILL.md` relative to that root.
+The plugin root is `${CLAUDE_PLUGIN_ROOT}/`. Skill files live at `skills/<name>/SKILL.md` relative to that root.
 
 ## Steps
 
@@ -22,7 +22,7 @@ The plugin root is `/Users/caronex/.claude/dev-plugins/ii/`. Skill files live at
    - If multiple distinct skills were used and it is not obvious which the user wants to improve, list them by name and ask the user to clarify before proceeding. Do not guess.
 
 2. **Locate the skill file.**
-   Use Glob with pattern `skills/<name>/SKILL.md` rooted at `/Users/caronex/.claude/dev-plugins/ii/` to confirm the file exists. If it does not exist, say so and stop.
+   Use Glob with pattern `skills/<name>/SKILL.md` rooted at `${CLAUDE_PLUGIN_ROOT}/` to confirm the file exists. If it does not exist, say so and stop.
 
 3. **Read the skill file.**
    Use Read on the resolved absolute path.

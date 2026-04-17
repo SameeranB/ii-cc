@@ -1,0 +1,18 @@
+{
+  "name": "ii-plugin",
+  "owner": {
+    "name": "caronex"
+  },
+  "plugins": [
+    {
+      "name": "ii",
+      "description": "Agentic engineering toolkit for Claude Code — primitive authoring (skills, commands, hooks, agents, procedures, MCP servers, pipelines), composable statusline, prompt enrichment, pipeline runner, project management workflow, and SvelteKit dashboard",
+      "version": "0.3.0",
+      "source": {
+        "source": "repo",
+        "repo": "SameeranB/ii-cc"
+      },
+      "keywords": ["claude-code", "plugins", "skills", "pipelines", "authoring", "engineering"]
+    }
+  ]
+}

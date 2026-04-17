@@ -29,18 +29,22 @@ declare module "$app/types" {
 	type MatcherParam<M> = M extends (param : string) => param is (infer U extends string) ? U : string;
 
 	export interface AppTypes {
-		RouteId(): "/" | "/api" | "/api/events" | "/api/primitives" | "/api/primitives/[...key]";
+		RouteId(): "/" | "/api" | "/api/events" | "/api/pipelines" | "/api/pipelines/[name]" | "/api/primitives" | "/api/primitives/[...key]" | "/api/projects";
 		RouteParams(): {
+			"/api/pipelines/[name]": { name: string };
 			"/api/primitives/[...key]": { key: string }
 		};
 		LayoutParams(): {
-			"/": { key?: string };
-			"/api": { key?: string };
+			"/": { name?: string; key?: string };
+			"/api": { name?: string; key?: string };
 			"/api/events": Record<string, never>;
+			"/api/pipelines": { name?: string };
+			"/api/pipelines/[name]": { name: string };
 			"/api/primitives": { key?: string };
-			"/api/primitives/[...key]": { key: string }
+			"/api/primitives/[...key]": { key: string };
+			"/api/projects": Record<string, never>
 		};
-		Pathname(): "/" | "/api/events" | "/api/primitives" | `/api/primitives/${string}` & {};
+		Pathname(): "/" | "/api/events" | "/api/pipelines" | `/api/pipelines/${string}` & {} | "/api/primitives" | `/api/primitives/${string}` & {} | "/api/projects";
 		ResolvedPathname(): `${"" | `/${string}`}${ReturnType<AppTypes['Pathname']>}`;
 		Asset(): string & {};
 	}

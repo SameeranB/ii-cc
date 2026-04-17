@@ -1,8 +1,8 @@
 {
   "name": "ii",
-  "version": "0.2.0",
-  "description": "Authoring and tuning toolkit for Claude Code plugin primitives",
+  "version": "0.3.0",
+  "description": "Agentic engineering toolkit for Claude Code — primitive authoring (skills, commands, hooks, agents, procedures, MCP servers, pipelines), composable statusline, prompt enrichment, pipeline runner, project management workflow, and SvelteKit dashboard",
   "author": { "name": "caronex" },
   "license": "MIT",
-  "keywords": ["claude-code", "plugins", "skills", "authoring"]
+  "keywords": ["claude-code", "plugins", "skills", "commands", "hooks", "agents", "procedures", "mcp-servers", "pipelines", "statusline", "prompt-enrichment", "dashboard", "authoring", "engineering"]
 }

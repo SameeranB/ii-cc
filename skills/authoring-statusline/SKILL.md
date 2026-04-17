@@ -52,11 +52,21 @@ Create a file in `${CLAUDE_PLUGIN_ROOT}/lib/statusline/user-segments/`:
 } 2>/dev/null || true
 ```
 
+After creating the file, make it executable: `chmod +x path/to/segment.sh`
+
 **Segment contract:**
 - Read input from `$II_STATUSLINE_INPUT` (env var set by orchestrator) — never read stdin directly
 - Print non-empty output to stdout to appear in the statusline; print nothing to be omitted
 - Wrap all logic in `{ ... } 2>/dev/null || true` — segments must be silent on failure
 - Use ANSI escapes for color: `$'\033[32m'` green, `$'\033[90m'` grey, `$'\033[0m'` reset
+- **Multi-line output**: a single segment can output multiple rows with `printf '%s\n%s' "row1" "row2"` — each `\n` becomes a new statusline row
+- **macOS / bash 3.2 compatibility**: avoid `declare -A` (associative arrays) — macOS ships with bash 3.2 which does not support them. Use `grep -qxF` for set membership checks instead
+
+## Modifying a Built-in Segment
+
+Built-in segments live in `${CLAUDE_PLUGIN_ROOT}/lib/statusline/segments/` and can be edited directly to change their output. Edit the file in place — the orchestrator runs the current version on each invocation. Common modifications: removing a field from the output string, changing color thresholds, adding a new field from the JSON input.
+
+Prefer editing over disabling when you want to keep the segment's core purpose but change what it shows.
 
 ## Disabling a Built-in Segment
 
@@ -152,6 +162,26 @@ Save to `user-segments/40-cost.sh`, then `chmod +x` it.
     printf '%s' "${YELLOW}rate:${pct_int}%${RESET}"
   fi
 } 2>/dev/null || true
+```
+
+## Rendering Capabilities
+
+**What works:**
+- ANSI 256-color and truecolor (`\033[38;5;NNNm`, `\033[38;2;R;G;Bm`)
+- Unicode: block elements `█▓░`, box-drawing `┤├─`, braille `⠿`, emoji
+- Nerd Font / Powerline glyphs (`` `` etc.) — font-dependent, works if terminal has the font
+- OSC 8 hyperlinks: `\033]8;;URL\a TEXT \033]8;;\a` — supported in iTerm2, Kitty, WezTerm; not Terminal.app
+- Multiple rows per segment via `\n` in output
+
+**What does not work:**
+- Right-alignment or centering — no positioning API; output is always left-to-right
+- Querying terminal width from within a segment script
+- Images (sixel, iTerm inline, Kitty image protocol)
+- Sub-second refresh — minimum `refreshInterval` is 1 second
+
+**refreshInterval**: add to `settings.json` to poll on a timer (e.g. for a clock segment):
+```json
+"statusLine": {"type": "command", "command": "...", "refreshInterval": 5}
 ```
 
 ## Testing a Segment

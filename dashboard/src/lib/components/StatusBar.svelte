@@ -2,10 +2,14 @@
 	export let running = false;
 	export let step = -1;
 	import { currentRunSeq } from '$lib/stores/view.js';
+	import { toggleTerminal, terminalOpen } from '$lib/stores/terminal.js';
 </script>
 
 <div class="status-bar">
 	<div class="status-left">
+		<button class="terminal-toggle" class:active={$terminalOpen} on:click={toggleTerminal} title="Toggle Terminal">
+			⌘
+		</button>
 		<span class="dot green"></span>
 		<span class="status-text">AlphaEngage</span>
 		<span class="status-muted">3 sessions</span>
@@ -93,5 +97,19 @@
 	.status-sep {
 		color: #1e2840;
 		font-size: 10px;
+	}
+
+	.terminal-toggle {
+		background: none;
+		border: none;
+		color: #45607f;
+		font-size: 11px;
+		cursor: pointer;
+		padding: 0 4px;
+		line-height: 1;
+	}
+
+	.terminal-toggle:hover, .terminal-toggle.active {
+		color: #c5d5ee;
 	}
 </style>

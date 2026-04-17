@@ -1,0 +1,226 @@
+# Automation Profile
+#
+# Canonical store for the LLM-driven transcript analyzer (see
+# `docs/planned-features.md` → "Semantic analyzer"). Holds three things:
+#
+#   1. Taxonomy + feature schemas — what the analyzer looks for.
+#   2. Per-session cache — classification + extracted features, keyed by
+#      session UUID. Re-runs only analyze sessions missing from cache.
+#   3. Aggregate profile — rollup across all cached sessions, used by the
+#      automation-manager skill to propose primitives.
+#
+# This file is read AND written by `analyze-transcripts-llm.py`. Humans may
+# edit the taxonomy / feature schemas / model config sections; do not
+# hand-edit the `sessions` cache (use --invalidate to rebuild).
+
+schema_version: 1
+
+# ---------------------------------------------------------------------------
+# Model configuration — how the analyzer calls Claude.
+#
+# Analyzer pipeline (see docs/planned-features.md → "Semantic analyzer"):
+#   Phase 1  programmatic filter        (no model)
+#   Phase 2  file-frequency analysis    (no model)
+#   Phase 3  library/deps extraction    (Haiku, per new session, cached)
+#   Phase 4  per-session bundling       (no model)
+#   Phase 5  pattern → solution synth   (single Opus 1M call)
+# ---------------------------------------------------------------------------
+models:
+  extract_libraries: claude-haiku-4-5-20251001   # Phase 3 — per-session structured extraction
+  synthesize: claude-opus-4-6                    # Phase 5 — single 1M-context synthesis call
+  synthesize_thinking_effort: low
+  # All calls go through `claude -p --output-format json --model <model>` in headless mode.
+
+# ---------------------------------------------------------------------------
+# Scan configuration.
+# ---------------------------------------------------------------------------
+scan:
+  sessions: 100            # last N sessions to consider
+  filter:                  # Phase 1 — what survives the programmatic filter
+    drop_assistant_messages: true      # always
+    drop_system_messages: true         # always
+    keep_model: true
+    keep_skill_invocations: true
+    keep_file_reads: true              # from Read
+    keep_file_writes: true             # from Edit / Write / NotebookEdit
+    keep_tool_invocations: true        # ordered tool-name sequence
+    keep_bash_commands: true           # first line only
+    keep_mcp_invocations: true         # server + method + input summary
+    keep_user_messages: true
+    keep_subagent_prompts: true        # Agent.prompt + subagent_type
+  file_signals:            # Phase 2 — cross-session file-frequency analysis
+    hot_file_min_sessions: 3           # path read in ≥N sessions → "hot"
+    cluster_min_cooccurrence: 3        # files read together in ≥N sessions → cluster
+    groupings: [by_top_level_dir, by_filename_pattern]
+
+# ---------------------------------------------------------------------------
+# Domain taxonomy — fixed list, `other` bucket catches the rest.
+# Each domain declares its own feature schema. Add a new domain by adding
+# an entry here; the analyzer will pick it up on the next run.
+# ---------------------------------------------------------------------------
+domains:
+  development:
+    description: Writing or modifying application code.
+    features:
+      planning_style:
+        type: enum
+        values: [free_discussion, skill_driven, spec_first, exact_changes_requested]
+        description: How the user framed the work before execution began.
+      execution_style:
+        type: enum
+        values: [linear_implementation, subagent_orchestration, fan_out_parallel, mixed]
+      prompt_specificity:
+        type: enum
+        values: [vague, medium, precise]
+      prompt_register:
+        type: string
+        description: Short phrase describing the user's prompting style (e.g. "terse, command-driven", "collaborative, exploratory").
+      codebase_subdomains:
+        type: list[string]
+        description: Areas of the codebase touched (e.g. auth, payments, external-api, ui, data-pipeline).
+      libraries:
+        type: list[string]
+        description: Frameworks / libs in play (e.g. sveltekit, fastapi, vercel-ai-sdk).
+      external_clients:
+        type: list[string]
+        description: Third-party SDKs / services (e.g. firecrawl, openai, stripe).
+
+  database:
+    description: Schema design, migrations, queries, data modeling.
+    features:
+      change_type:
+        type: list[string]
+        values: [schema_change, migration, query_tuning, data_backfill, seed_data]
+      engine:
+        type: string
+        description: postgres, sqlite, neon, etc.
+      friction_signals:
+        type: list[string]
+        description: Recurring pain points (e.g. "manual migration ordering", "no schema diff tool").
+
+  deployment:
+    description: Shipping code to staging/prod, CI/CD, release management.
+    features:
+      targets: { type: list[string] }             # vercel, fly, gcp, aws, ...
+      ci_systems: { type: list[string] }          # github-actions, circleci, ...
+      failure_modes: { type: list[string] }
+
+  documentation:
+    description: Writing or maintaining docs, READMEs, architecture notes.
+    features:
+      doc_targets: { type: list[string] }         # README, architecture.md, API docs, ...
+      trigger: { type: enum, values: [post_change, scheduled, user_request] }
+
+  testing:
+    description: Writing, running, or debugging tests.
+    features:
+      test_frameworks: { type: list[string] }
+      test_style: { type: enum, values: [unit, integration, e2e, mixed] }
+      tdd_discipline: { type: enum, values: [strict, loose, absent] }
+
+  library-usage:
+    description: Learning or debugging a specific library's API (not writing app code against it).
+    features:
+      libraries: { type: list[string] }
+      lookup_method: { type: enum, values: [context7, web_search, source_reading, docs_site] }
+
+  cli-usage:
+    description: Running CLI tools (gh, git, docker, gcloud, etc.) as the primary work.
+    features:
+      tools: { type: list[string] }
+      recurring_flags: { type: list[string] }
+
+  debugging:
+    description: Investigating a specific failure or bug.
+    features:
+      failure_surface: { type: enum, values: [runtime_error, test_failure, unexpected_behavior, build_error, deploy_failure] }
+      investigation_pattern: { type: enum, values: [log_tracing, bisect, reproduction_first, fix_first_verify_later] }
+
+  refactoring:
+    description: Restructuring code without changing behavior.
+    features:
+      scope: { type: enum, values: [rename, extract, inline, restructure_module, cross_cutting] }
+
+  infrastructure:
+    description: Non-deploy infra work — DNS, auth config, env vars, containerization.
+    features:
+      surfaces: { type: list[string] }
+
+  other:
+    description: Catchall. Free-form summary only; no fixed feature schema.
+    features:
+      summary: { type: string }
+
+# ---------------------------------------------------------------------------
+# Per-session cache. Keyed by session UUID (the .jsonl filename stem).
+# Each entry is written by the analyzer; do not hand-edit.
+#
+# Entry shape:
+#   <session_uuid>:
+#     analyzed_at: <ISO 8601>
+#     schema_version: 1
+#     primary_domain: development
+#     secondary_domain: testing        # optional
+#     features:
+#       # keys match the primary_domain's feature schema above
+#       planning_style: skill_driven
+#       execution_style: subagent_orchestration
+#       libraries: [sveltekit, vercel-ai-sdk]
+#       ...
+#     trace_stats:
+#       user_messages: 12
+#       tool_calls: 47
+#       files_touched: 9
+# ---------------------------------------------------------------------------
+sessions: {}
+
+# ---------------------------------------------------------------------------
+# Aggregate profile — rollup across all cached sessions. Written after every
+# full scan. This is what the automation-manager skill reads to reason about
+# which primitives to propose.
+#
+# Shape:
+#   last_rolled_up_at: <ISO 8601>
+#   sessions_considered: <int>
+#   sessions_dropped_for_context: <int>   # didn't fit in the Opus prompt
+#   domain_distribution:
+#     development: 0.62
+#     debugging: 0.15
+#     ...
+#   file_signals:                         # from Phase 2 (programmatic)
+#     hot_files:
+#       - path: src/auth/session.ts
+#         read_count: 17
+#         sessions: [...uuids...]
+#     read_clusters:
+#       - files: [src/auth/session.ts, src/auth/cookie.ts, src/auth/middleware.ts]
+#         cooccurrence_count: 8
+#         sessions: [...]
+#     business_domain_groupings:
+#       auth: {files: [...], read_count: 42}
+#       payments: {files: [...], read_count: 18}
+#     architecture_groupings:
+#       schemas: {files: [...], read_count: 23}
+#       tests: {files: [...], read_count: 31}
+#   per_domain:
+#     development:
+#       sessions: <int>
+#       top_libraries: [{name: sveltekit, count: 18}, ...]
+#       top_external_clients: [{name: firecrawl, count: 6}, ...]
+#       top_subdomains: [{name: ui, count: 22}, ...]
+#       dominant_planning_style: skill_driven
+#       dominant_execution_style: subagent_orchestration
+#       notable_friction: [free-form notes from Opus]
+#   candidate_primitives:                 # Phase 5 output — pattern → solution
+#     - type: skill | procedure | pipeline | hook | command
+#       proposed_name: <slug>
+#       rationale: <one-liner — why this warrants a new primitive>
+#       evidence:
+#         session_uuids: [...]
+#         file_cluster: [...]             # for skill candidates tied to read clusters
+#         tool_sequence: [...]            # for pipeline candidates
+#         command_stem: <string>          # for procedure candidates
+#       proposed_content_sketch: <string> # what the primitive should contain/do
+#       fingerprint: <sha256[:8]>
+# ---------------------------------------------------------------------------
+aggregate: {}

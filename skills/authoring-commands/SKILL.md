@@ -7,8 +7,8 @@ description: Use when creating a new slash command for the ii plugin, or when an
 
 A slash command is a markdown file under `commands/` whose body is a prompt Claude runs when the user types `/<filename>`. The user triggers it; the model obeys the body verbatim. **The command body IS a prompt — every word is prompt engineering.**
 
-Plugin path: `/Users/caronex/.claude/dev-plugins/ii/`
-Commands live in: `/Users/caronex/.claude/dev-plugins/ii/commands/<name>.md`
+Plugin path: `${CLAUDE_PLUGIN_ROOT}/`
+Commands live in: `${CLAUDE_PLUGIN_ROOT}/commands/<name>.md`
 
 ## When to use
 
@@ -87,7 +87,7 @@ Every field has a correct answer for a given command. Defaults are not free. Set
 ## 2. Test locally
 
 ```bash
-cc --plugin-dir /Users/caronex/.claude/dev-plugins/ii
+cc --plugin-dir ${CLAUDE_PLUGIN_ROOT}
 ```
 
 In the session, type `/<name> <args>`. Observables:
@@ -111,7 +111,7 @@ Hand the user this script when you can't run `cc` yourself:
 
 > Open a fresh session:
 > ```
-> cc --plugin-dir /Users/caronex/.claude/dev-plugins/ii
+> cc --plugin-dir ${CLAUDE_PLUGIN_ROOT}
 > ```
 > 1. Type `/` and confirm `<name>` appears with description "<description>". Report back: visible or not?
 > 2. Run `/<name> <specific test args>`. Paste the first 10 lines of output.

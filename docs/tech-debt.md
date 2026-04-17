@@ -1,9 +1,25 @@
 ---
-last_updated: 2026-04-14T21:00:00Z
-last_commit: 4d94f10
+last_updated: 2026-04-17T12:00:00Z
+last_commit: fb7bc8a
 ---
 
 # Tech Debt
+
+## Plugin-era artifacts need Electron migration assessment
+
+**What it is.** The strategic pivot to a standalone Electron app (2026-04-17) means several plugin-era systems will need migration or replacement:
+- **Hook-driven pipeline runner** (`pipeline-advance.py`, `pipeline-advancer.sh`, bridge files, `pipeline-step-guard.sh`, `pipeline-observer.sh`, `pipeline-session-cleanup.sh`) — replaced by Electron-side orchestrator + PTY-per-step. State management and `when:`/branching logic from `pipeline-advance.py` should be salvaged and ported to TypeScript.
+- **CC plugin metadata** (`.claude-plugin/plugin.json`) — no longer needed as a plugin. May keep for backward compatibility during transition.
+- **Skills, commands, hooks that depend on `$CLAUDE_PLUGIN_ROOT`** — need path resolution rethought for standalone app context.
+- **`hooks/hooks.json` registrations** — pipeline hooks are replaced by app-level orchestration. Non-pipeline hooks (prompt-enricher, statusline) may still be useful but need a different registration mechanism.
+
+**Why it exists.** ii was built as a CC plugin; the pivot happened after all this infrastructure was proven end-to-end.
+
+**What the right fix looks like.** Phase-by-phase migration as the Electron app absorbs each responsibility. Don't delete anything until the Electron equivalent is working. The pipeline-advance.py logic (when evaluation, retry counting, state machine) is the most valuable salvage target.
+
+**Rough cost.** Spread across Electron Phases 1–2. Not a single task.
+
+---
 
 ## `skills/authoring-pipelines/SKILL.md` references the old pipeline schema
 
@@ -71,3 +87,23 @@ last_commit: 4d94f10
 **What the right fix looks like.** A dedicated rename-only commit: `WfSidebar → PipelinesSidebar`, `WorkflowsView → PipelinesView`, `activeView === 'workflows' → 'pipelines'`, `WORKFLOWS → PIPELINES` (or delete, since Phase 2 retires the Composer mock anyway), and any lingering `workflow` identifiers. Mechanical sed-style edit; no behavior change. Do it after Phase 2 lands so the rename doesn't collide with the wire-up diff.
 
 **Rough cost.** 30 minutes. Pure rename, verify `bun run check` stays clean.
+
+---
+
+## Test fixture primitives live alongside real primitives
+
+**What it is.** Five primitives added as framework validation fixtures are not user-facing and should not appear in the plugin's primitive library:
+
+- `agents/test-implementer.md` — pipeline narrowing test agent
+- `agents/test-parser.md` — pipeline narrowing test agent
+- `skills/test-flexible/SKILL.md` — no `allowed-tools` restriction test
+- `skills/test-parser/SKILL.md` — pipeline narrowing test skill
+- `skills/test-model-switch/SKILL.md` — model-switching frontmatter test (explicitly throwaway)
+
+They surface in the dashboard Primitives view and in the `ii:*` skill picker alongside real primitives, which is misleading.
+
+**Why it exists.** Quickest way to validate framework behavior was to drop real primitive files; no separate test harness exists for this layer yet.
+
+**What the right fix looks like.** Either delete them once the behaviors they exercise are covered by the automated test runner (once built), or move them to a `tests/fixtures/primitives/` directory and exclude that path from the dashboard scanner and the plugin's primitive scan.
+
+**Rough cost.** 15 minutes once the automated test runner exists. Until then, low priority — they don't break anything, just add noise.

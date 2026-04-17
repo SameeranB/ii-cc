@@ -1,0 +1,7 @@
+node_modules/
+.canvas/
+.ii/runs/
+.claude/settings.local.json
+.claude/settings.json
+*.log
+*.pid

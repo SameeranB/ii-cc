@@ -1,6 +1,8 @@
-# Vision — Claude Code Agentic Dashboard
+# Vision — ii: Agentic Engineering Platform
 
-A companion plugin for Claude Code that turns ephemeral agentic sessions into a permanent, composable engineering system. Engineers use it to build, run, and progressively harden project-specific pipelines — until the repetitive bulk of development becomes deterministic, context-efficient, and runs without them.
+A standalone Electron application that gives engineers a platform to manage their agentic engineering. It wraps Claude Code's CLI as the execution engine while providing the structure, visibility, and control that turns ad-hoc AI sessions into a repeatable engineering system.
+
+**Strategic pivot (2026-04-17):** ii was previously a Claude Code plugin with a SvelteKit dashboard. The job — managing agentic engineering workflows — is distinct enough to warrant separation. ii is now an independent Electron app that uses Claude Code as infrastructure, not a plugin that extends it.
 
 ## The Problem
 
@@ -8,7 +10,7 @@ Claude Code is one of the most capable engineering tools ever built, but every s
 
 ## The Core Idea
 
-**The dashboard is where Claude Code's primitives become a product.** Instead of ad-hoc sessions, you build named pipelines. Instead of scattered config files, you have a library. Instead of hoping the agent figures it out, you encode the successful path — branches, verifications, retry logic — and run it deterministically.
+**ii is the platform where agentic engineering becomes manageable.** Instead of ad-hoc sessions, you build named pipelines. Instead of scattered config files, you have a library. Instead of hoping the agent figures it out, you encode the successful path — branches, verifications, retry logic — and run it deterministically. Instead of blind LLM calls, you see every agent working in a live terminal and can steer when needed.
 
 **End state:** for any mature codebase on this system, 70–80% of routine engineering work runs as pipelines (feature scaffolding, PR review, test generation, lint-gate-commit). The remaining 20–30% — novel problems, architecture calls, judgment moments — gets *more* human attention, not less, because the noise has been removed.
 
@@ -32,7 +34,7 @@ Claude Code is one of the most capable engineering tools ever built, but every s
 | **Hook** | `PreToolCall` / `PostToolCall` interceptor — the enforcement layer |
 | **Command** | Named slash command invocable within a session |
 
-The dashboard's job is to make these seven types visible, editable, and composable.
+ii's job is to make these seven types visible, editable, and composable.
 
 ### What is deliberately not a primitive
 
@@ -43,7 +45,7 @@ The dashboard's job is to make these seven types visible, editable, and composab
 
 A directed graph where each node is a primitive and each edge is a data or control dependency. A pipeline encodes: the sequence of primitives, the conditional branches for the cases that are not always true, the verification gates between steps, the loop-back edges for retries, and the context flow (which Agent.md files load at what point, what each agent is and is not allowed to see).
 
-**Run simulation:** the canvas animates as the pipeline executes against the Claude Code backend. Nodes highlight, edges flow, a run panel tracks token usage per step. A pipeline is versioned — v1 is a rough path, v7 is hardened.
+**Live execution:** each pipeline step runs in a visible PTY terminal. The canvas animates as steps execute — nodes highlight, edges flow, a run panel tracks token usage per step. Users can watch agents work and steer them when needed. A pipeline is versioned — v1 is a rough path, v7 is hardened.
 
 ## The Evolution Loop
 
@@ -54,7 +56,7 @@ Run → Observe failure or inefficiency → Identify the cause
 
 Run 1: 60% success. Run 10 (after hooks and a Spec Writer agent): 85%. Run 30 (after tuning the context-builder procedure): tokens down 40%. Run 50+: stable, runs on commit hooks and webhook triggers.
 
-The dashboard makes this loop explicit: after every run you can see which steps consumed the most tokens, which branches triggered, which verifications failed, how long each agent took.
+ii makes this loop explicit: after every run you can see which steps consumed the most tokens, which branches triggered, which verifications failed, how long each agent took — and you can watch each step execute live in its own terminal.
 
 ## Context Efficiency as a First-Class Metric
 
@@ -68,31 +70,37 @@ A **context score** per pipeline: the ratio of tokens spent on actual work to to
 
 ## Technical Architecture
 
-Runs as a Claude Code plugin with full access to the CC API surface.
+Standalone Electron application. The existing SvelteKit dashboard is ported into the Electron renderer process.
 
-**Reads:** primitive files (`CLAUDE.md`, `.agents/`, hooks config, `.claude/commands/`), session history, MCP configs, token usage.
+**Runtime model:** ii discovers the Claude Code CLI at its default install location (`~/.claude/local/`) and invokes it as a subprocess. Users can override the path via a settings page. ii does not depend on CC's plugin system — it is not a `.claude-plugin`.
+
+**Reads:** primitive files (`CLAUDE.md`, `.agents/`, hooks config, `.claude/commands/`), session history, MCP configs, token usage — all via filesystem reads against the project directory and the CC data directory.
 **Writes:** primitive definitions to `.claude/`, pipeline definitions as YAML/JSON, run logs.
-**Execution:** pipelines invoke Claude Code via the CLI SDK; each node maps to a CC operation; dashboard orchestrates sequence, branching, exit codes, outputs.
-**State:** project-local (`.claude/primitives/`, `.ii/pipelines/`). Dashboard itself is stateless — reads from and writes to the project.
-**Observability via hooks (commitment):** every pipeline run is instrumented through Claude Code's own hook system. A `PostToolUse` hook on `SlashCommand` catches each `/pipeline:run` invocation and registers the run. `PreToolUse` / `PostToolUse` hooks on subsequent step dispatches emit per-step start / success / failure events. `SessionEnd` hooks close the run out. The dashboard tails a hook-written event log under `.ii/runs/` and updates the canvas in real time — node highlights, token counters, and run history are all driven by hook output, not by the runner itself. Expanding this instrumentation (richer per-step telemetry, branch and retry visualization, real-time UI sync) is a first-order commitment for Phase 2 and is what turns the Composer from a static diagram into a live operations console.
+**Execution:** the Electron app orchestrates pipeline runs. Each pipeline step spawns a dedicated `claude` CLI process in a PTY terminal embedded in the app. Users can see agent output in real time and interact (steer) when needed. The app manages step sequencing, branching, verification, and state — replacing the previous hook-driven Haiku runner.
+**Primitive configuration:** DSPy-inspired signature system (research in progress). Instead of hand-writing prompt text in markdown frontmatter, primitives are defined as typed signatures (inputs → outputs with constraints). ii generates the actual prompts from these signatures automatically. This makes primitives optimizable and testable at the signature level rather than the prose level. The signature system will be implemented in TypeScript/Node — no Python dependency.
+**State:** project-local (`.claude/primitives/`, `.ii/pipelines/`, `.ii/runs/`). The app itself is stateless per-project — reads from and writes to the project directory.
+**Discovery:** ii scans the default CC install location for primitive definitions, project configs, and session data. A settings page allows overriding paths for non-standard installations.
 
 ## Roadmap
 
-- **Phase 1 — Library & Composer (now):** visual primitive library, pipeline canvas, manual run triggering, node inspector, run simulation with animated canvas. *Goal: replace scattered config files with a single visual source of truth.*
-- **Phase 2 — Live Execution & Observability:** connect canvas to real CC sessions, live token tracking per node, run history, context score, failure capture. *Goal: make the evolution loop fast.*
-- **Phase 3 — Automated Triggers & Optimisation:** Linear webhooks, git hooks, CI events; background runs with notifications; AI-assisted optimisation suggestions. *Goal: pipelines run without manual invocation.*
-- **Phase 4 — Team Sync & Marketplace:** shared primitive libraries, pipeline versioning with diff views, community primitive packages. *Goal: the system compounds.*
+- **Phase 1 — Electron Shell (next):** wrap the existing SvelteKit dashboard in Electron. Add PTY terminal panel. Verify all existing views (Primitives, Composer, Inspector) work in the Electron context. *Goal: standalone app that replaces the dev-server workflow.*
+- **Phase 2 — PTY Pipeline Runner:** rewrite pipeline execution so the Electron app orchestrates steps, spawning a `claude` CLI process per step in a PTY terminal. Users watch and steer agents live. Salvage state management and `when:`/`next:`/`on_fail:` logic from the existing `pipeline-advance.py`. *Goal: pipelines run visibly, interactively, deterministically.*
+- **Phase 3 — Signature-Based Primitives:** research DSPy signatures, design a TypeScript equivalent. Primitives defined as typed signatures; prompts generated automatically. Signature editor in the Primitive detail views. *Goal: primitives become programmable, not just promptable.*
+- **Phase 4 — Live Execution & Observability:** live token tracking per terminal/step, run history from real data, context score, failure capture. *Goal: treat the AI system as production infrastructure with real observability.*
+- **Phase 5 — Automated Triggers & Optimisation:** webhooks, git hooks, CI events; background runs with notifications; AI-assisted optimisation suggestions. *Goal: pipelines run without manual invocation.*
+- **Phase 6 — Team Sync & Marketplace:** shared primitive libraries, pipeline versioning with diff views, community primitive packages. *Goal: the system compounds.*
 
 ## What This Is Not
 
 - **Not a general AI orchestration platform** — goes deep on CC's specific primitives, not a LangChain/CrewAI competitor.
 - **Not a no-code tool** — engineers are the users; pipelines are technical artifacts.
-- **Not a replacement for Claude Code** — CC is the engine, this is the dashboard.
+- **Not a replacement for Claude Code** — CC is the engine, ii is the control plane.
+- **Not a CC plugin** — ii is a standalone app that uses CC as infrastructure. It discovers and invokes CC, not the other way around.
 - **Not finished when the pipeline runs** — the product is the pipeline on run 50, after it has been tuned to be more reliable than a human.
 
 ## The Bet
 
-Most engineering work is more repetitive than engineers think. The barrier to automating it is not capability — Claude Code is already capable — but **structure**. Engineers do not automate their pipelines because the tooling to define, store, compose, and refine those pipelines does not exist in a form that matches how they actually work. This dashboard is that tooling.
+Most engineering work is more repetitive than engineers think. The barrier to automating it is not capability — Claude Code is already capable — but **structure**. Engineers do not automate their pipelines because the tooling to define, store, compose, and refine those pipelines does not exist in a form that matches how they actually work. ii is that tooling.
 
 ---
-*Claude Code Agentic Dashboard — CaronexLabs internal. Status: active development.*
+*ii — Agentic Engineering Platform. CaronexLabs internal. Status: active development, transitioning from CC plugin to standalone Electron app.*

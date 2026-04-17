@@ -1,6 +1,6 @@
 ---
-last_updated: 2026-04-16T21:00:00Z
-last_commit: 602dee2
+last_updated: 2026-04-17T12:00:00Z
+last_commit: fb7bc8a
 ---
 
 # Planned Features
@@ -9,7 +9,42 @@ Backlog structured by **iteration** — each iteration produces a usable dashboa
 
 ---
 
-## Dashboard Iterations
+## Strategic Pivot — Standalone Electron App (2026-04-17)
+
+ii is transitioning from a Claude Code plugin to a standalone Electron application. The existing SvelteKit dashboard is ported into the Electron renderer. All existing features remain — they gain PTY terminals, app-level pipeline orchestration, and eventually DSPy-inspired signature-based primitive configuration.
+
+### Electron Phase 1 — Shell + PTY
+*Goal: standalone app that replaces the dev-server workflow. All existing views work in Electron.*
+
+- [ ] **Electron wrapper** — Electron main process hosts the SvelteKit app in BrowserWindow. Existing pages, API routes, SSE, and file watching work unchanged.
+- [ ] **PTY terminal panel** — integrated terminal panel (like VS Code) using node-pty + xterm.js. Can spawn `claude` CLI sessions. Multiple terminals supported.
+- [ ] **CC discovery** — find Claude Code CLI at default install location (`~/.claude/local/`). Settings page for override path. Validate on startup.
+- [ ] **Build + packaging** — electron-builder or electron-forge config. Dev mode with hot reload. macOS .dmg packaging.
+
+### Electron Phase 2 — PTY Pipeline Runner
+*Goal: pipelines run as visible, interactive, steerable agent sessions.*
+
+- [ ] **App-level pipeline orchestrator** — Electron main process owns pipeline execution. Reads pipeline YAML, manages step sequencing, `when:` evaluation, `next:`/`on_fail:` branching, retry logic. Salvages state management logic from `pipeline-advance.py`.
+- [ ] **One PTY per step** — each pipeline step spawns a `claude` CLI process in a dedicated PTY terminal. Terminal is visible in the app; user can type into it to steer the agent.
+- [ ] **Step result collection** — orchestrator reads step exit codes and output from the PTY process. Maps to `success`/`exit_code`/`answer` for `when:` evaluation.
+- [ ] **Composer live view** — Composer canvas highlights the currently executing node. Terminal panel shows the active step's PTY.
+- [ ] **Run state persistence** — `.ii/runs/<run_id>/state.json` written by the Electron orchestrator (same schema, different writer).
+
+### Electron Phase 3 — Signature-Based Primitives (research required)
+*Goal: primitives become programmable, not just promptable.*
+
+- [ ] **DSPy research** — study DSPy signatures, optimizers, and the "programming not prompting" model. Identify what translates to a TypeScript/Node implementation.
+- [ ] **Signature type system** — TypeScript types for primitive signatures: typed inputs, typed outputs, constraints, assertions. No Python dependency.
+- [ ] **Prompt generation from signatures** — given a signature, generate the actual prompt text automatically. The signature is the source of truth; the prompt is derived.
+- [ ] **Signature editor UI** — primitive detail views show the signature (inputs, outputs, constraints) instead of raw markdown. Edit the signature; the prompt updates.
+- [ ] **Signature optimization** — run a primitive multiple times, measure output quality against assertions, auto-tune the generated prompt. The DSPy loop, in TS.
+
+### Electron Phase 4+ — Observability, Triggers, Team
+*Unchanged from previous roadmap — see Future Iterations below.*
+
+---
+
+## Previous Dashboard Iterations (carried forward — all still apply in Electron context)
 
 ### ✅ Iteration 1 — Primitives Library (done)
 *Goal: see all your Claude Code primitives in one place.*

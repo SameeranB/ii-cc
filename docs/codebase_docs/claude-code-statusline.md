@@ -1,6 +1,6 @@
 ---
-last_updated: 2026-04-15T00:00:00Z
-last_commit: 4a4496f
+last_updated: 2026-04-16T14:00:00Z
+last_commit: a59cddc
 ---
 
 # Claude Code Statusline
@@ -94,9 +94,11 @@ Sentinel file conventions used in ii:
 - `.ii/config/<feature-name>` — project-scoped toggle (checked against `cwd`)
 - `/tmp/<feature>-<session_id>` — session-scoped (cleared on SessionEnd)
 
-## Pattern: composite statusline
+## Pattern: composable segment architecture
 
-When multiple ii features want statusline indicators, compose them in one script:
+> **Note:** The monolithic composite pattern below is superseded by the ii composable statusline primitive (`lib/statusline/`). New indicators should be added as segment files — see the `## ii composable statusline primitive` section below.
+
+When multiple ii features want statusline indicators in a simple single-file setup, the old pattern was:
 
 ```bash
 #!/usr/bin/env bash
@@ -127,20 +129,32 @@ fi
 ii ships `lib/statusline/` as a composable primitive — a structured replacement for a single monolithic statusline script. Landed 2026-04-16.
 
 **Structure:**
-- `lib/statusline/statusline.sh` — orchestrator. Reads stdin once, exports it as `$II_STATUSLINE_INPUT`, then sources each enabled segment in lexicographic order and collects their output.
-- `lib/statusline/10-base.sh` — base segment: user, working dir, model, context percentage.
-- `lib/statusline/20-ii-refine.sh` — refine-mode indicator (reads `.ii/config/refine-mode` sentinel).
-- `lib/statusline/30-ii-pipeline.sh` — pipeline run indicator (checks `.ii/runs/<session_id>/`).
-- `lib/statusline/user-segments/` — drop zone for project-specific segment scripts. Any `.sh` file placed here is sourced by the orchestrator after the built-in segments.
-- `lib/statusline/disabled-segments` — plain text file; one filename per line. The orchestrator skips any segment whose basename appears here.
+- `lib/statusline/statusline.sh` — orchestrator. Reads stdin once, exports it as `$II_STATUSLINE_INPUT`, then runs each enabled segment as a `bash` subprocess in glob (lexicographic) order, collecting non-empty stdout lines and joining them with `  |  `.
+- `lib/statusline/segments/10-base.sh` — base segment: user@host, working dir (shortened to `~`), git branch + staged/unstaged/untracked flags, model display name, context%, vim mode, agent name.
+- `lib/statusline/segments/20-ii-refine.sh` — refine-mode indicator (reads `.ii/config/refine-mode` sentinel; shows `◈ REFINE ON` in green or dim `◈ REFINE OFF`).
+- `lib/statusline/segments/30-ii-pipeline.sh` — pipeline run indicator (checks `.ii/runs/<session_id>/`; shows `▶ PIPELINE` in yellow when active, nothing otherwise).
+- `lib/statusline/segments/40-ii-automations.sh` — automation suggestion count (reads `docs/recommended-automations.md`; shows `◈ N automations` in yellow when ≥ 1 open suggestion exists, nothing otherwise).
+- `lib/statusline/user-segments/` — drop zone for project-specific segment scripts. Any `.sh` file placed here is run by the orchestrator after all built-in segments. The directory ships with only a `.gitkeep`.
+- `lib/statusline/disabled-segments` — optional plain text file; one segment basename per line (e.g. `20-ii-refine.sh`). The orchestrator skips any segment whose basename appears here.
 
-**How segments read context:** The orchestrator exports `$II_STATUSLINE_INPUT` containing the raw stdin JSON before sourcing segments. Segments parse it with `jq` rather than re-reading stdin.
+**How segments read context:** The orchestrator exports `$II_STATUSLINE_INPUT` containing the full raw stdin JSON before running segments. Segments read it from this env var (e.g. `input="${II_STATUSLINE_INPUT:-}"`) and parse fields with `jq`. Segments must not attempt to read from stdin directly — it was already consumed by the orchestrator.
 
-**Installation:** `scripts/install-statusline.sh` symlinks the orchestrator into the consuming project's path and prints the `settings.json` snippet. Called automatically by `ii:init`.
+**Authoring a segment:** Create a `bash` script that writes its output to stdout and exits 0. Return nothing (empty stdout) when inactive — the orchestrator skips empty outputs. Use `$II_STATUSLINE_INPUT` for session data. Keep execution under 5ms (no network calls, no `uv run`).
+
+**Installation:** `lib/scripts/install-statusline.sh` writes the `statusLine` entry pointing at the orchestrator into `~/.claude/settings.json` using an absolute path. Safe to run multiple times (idempotent). Called automatically by `ii:init`.
+
+## Statusline Indicator Legend
+
+| Symbol | Color | Meaning | Segment file |
+|--------|-------|---------|--------------|
+| `◈ REFINE ON` | green | Refine mode is active (reads `.ii/config/refine-mode`) | `20-ii-refine.sh` |
+| `◈ REFINE OFF` | dim grey | Refine mode is off | `20-ii-refine.sh` |
+| `▶ PIPELINE` | yellow | A pipeline run is active for this session | `30-ii-pipeline.sh` |
+| `◈ N automations` | yellow | N open automation suggestions in `docs/recommended-automations.md` | `40-ii-automations.sh` |
 
 ## ii integration points
 
 Features that ship statusline indicators should:
-1. Provide a ready-to-paste `settings.json` snippet in their toggle command output
-2. Document the sentinel file path they check
-3. Prefer the composite pattern (`statusline.sh`) over per-feature scripts so users only configure one command
+1. Add a numbered segment file to `lib/statusline/segments/` (built-in indicator) or document that users drop a script into `lib/statusline/user-segments/` (project-local indicator).
+2. Document the sentinel file path or env var the segment checks.
+3. Never configure a separate `settings.json` `statusLine` entry — the orchestrator at `lib/statusline/statusline.sh` is the single registered command; all segments flow through it automatically.

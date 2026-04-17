@@ -7,9 +7,9 @@ description: Use when adding a new hook to the ii plugin, or when an existing ii
 
 A hook is an entry in `hooks/hooks.json` that binds a shell command to a Claude Code event. Unlike skills (suggestions) and commands (user-typed), hooks are **guaranteed** — the harness runs them. If the user said "always" or "every time", it's a hook.
 
-Plugin path: `/Users/caronex/.claude/dev-plugins/ii/`
-Hooks live in: `/Users/caronex/.claude/dev-plugins/ii/hooks/hooks.json`
-Hook scripts go in: `/Users/caronex/.claude/dev-plugins/ii/scripts/`
+Plugin path: `${CLAUDE_PLUGIN_ROOT}/`
+Hooks live in: `${CLAUDE_PLUGIN_ROOT}/hooks/hooks.json`
+Hook scripts go in: `${CLAUDE_PLUGIN_ROOT}/scripts/`
 
 ## When to use
 
@@ -100,7 +100,7 @@ Hooks have no YAML frontmatter — configuration lives inside the `hooks.json` e
 ## 2. Test locally
 
 ```bash
-cc --plugin-dir /Users/caronex/.claude/dev-plugins/ii
+cc --plugin-dir ${CLAUDE_PLUGIN_ROOT}
 ```
 
 Trigger the event the hook binds to. Observables:
@@ -123,7 +123,7 @@ If the hook doesn't fire at all: wrong event name, matcher doesn't match, script
 
 > Open a fresh session:
 > ```
-> cc --plugin-dir /Users/caronex/.claude/dev-plugins/ii
+> cc --plugin-dir ${CLAUDE_PLUGIN_ROOT}
 > ```
 > 1. Do: `<exact action the hook should catch>`. Report: did the hook fire? Paste any stderr the model received. Also paste `tail -5 /tmp/ii-hook-trace.log`.
 > 2. Do: `<similar action the hook should NOT catch>`. Report: did the hook fire? (should not)

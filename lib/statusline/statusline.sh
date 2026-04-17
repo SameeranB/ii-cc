@@ -36,14 +36,13 @@ if [[ -d "${SCRIPT_DIR}/user-segments" ]]; then
   done
 fi
 
-# Join non-empty outputs with  |  separator
-result=""
+# Print each segment on its own line (newlines within a segment produce additional rows)
+first=1
 for part in "${outputs[@]}"; do
-  if [[ -z "$result" ]]; then
-    result="$part"
+  if [[ "$first" -eq 1 ]]; then
+    printf '%s' "$part"
+    first=0
   else
-    result="${result}  |  ${part}"
+    printf '\n%s' "$part"
   fi
 done
-
-printf '%s' "$result"

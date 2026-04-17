@@ -4,7 +4,9 @@
 	import Sidebar from '$lib/components/Sidebar.svelte';
 	import Toolbar from '$lib/components/Toolbar.svelte';
 	import StatusBar from '$lib/components/StatusBar.svelte';
+	import TerminalPanel from '$lib/components/TerminalPanel.svelte';
 	import { activeView } from '$lib/stores/view.js';
+	import { terminalOpen } from '$lib/stores/terminal.js';
 
 	import { currentRunSeq } from '$lib/stores/view.js';
 
@@ -52,6 +54,10 @@
 		<div class="content-area">
 			<slot />
 		</div>
+
+		{#if $terminalOpen}
+			<TerminalPanel />
+		{/if}
 
 		<StatusBar {running} {step} />
 	</div>

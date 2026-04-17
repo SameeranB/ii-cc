@@ -7,8 +7,8 @@ description: Use when creating a new subagent for the ii plugin, or when an exis
 
 A subagent is a markdown file under `agents/` that defines a specialized Claude instance the main agent dispatches via the Agent tool. It runs in a **fresh context window** — it sees none of the parent conversation. Every subagent prompt must be self-contained.
 
-Plugin path: `/Users/caronex/.claude/dev-plugins/ii/`
-Agents live in: `/Users/caronex/.claude/dev-plugins/ii/agents/<name>.md`
+Plugin path: `${CLAUDE_PLUGIN_ROOT}/`
+Agents live in: `${CLAUDE_PLUGIN_ROOT}/agents/<name>.md`
 
 ## When to use
 
@@ -90,7 +90,7 @@ Every field has a correct answer for a given subagent. Defaults are not free. Se
 ## 2. Test locally
 
 ```bash
-cc --plugin-dir /Users/caronex/.claude/dev-plugins/ii
+cc --plugin-dir ${CLAUDE_PLUGIN_ROOT}
 ```
 
 Dispatch the subagent from a session: ask the main agent to do something that matches the subagent's description, or invoke Agent tool directly. Observables:
@@ -109,7 +109,7 @@ Dispatch the subagent from a session: ask the main agent to do something that ma
 
 > Open a fresh session:
 > ```
-> cc --plugin-dir /Users/caronex/.claude/dev-plugins/ii
+> cc --plugin-dir ${CLAUDE_PLUGIN_ROOT}
 > ```
 > 1. Ask: "<task phrase that should match the subagent>". Report: did the main agent dispatch a subagent with type `<name>`?
 > 2. Paste the subagent's full returned result.

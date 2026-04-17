@@ -7,8 +7,8 @@ description: Use when adding a new MCP server to the ii plugin, or when an exist
 
 An MCP (Model Context Protocol) server exposes tools and resources the model can use. In an ii plugin, servers are declared in `.mcp.json` at the plugin root. **Tool names and descriptions are prompts the model reads to decide when to call them** — naming and description quality determine whether the server is useful.
 
-Plugin path: `/Users/caronex/.claude/dev-plugins/ii/`
-MCP config: `/Users/caronex/.claude/dev-plugins/ii/.mcp.json`
+Plugin path: `${CLAUDE_PLUGIN_ROOT}/`
+MCP config: `${CLAUDE_PLUGIN_ROOT}/.mcp.json`
 
 ## When to use
 
@@ -94,7 +94,7 @@ MCP servers have no YAML frontmatter — configuration lives in `.mcp.json` unde
 ## 2. Test locally
 
 ```bash
-cc --plugin-dir /Users/caronex/.claude/dev-plugins/ii
+cc --plugin-dir ${CLAUDE_PLUGIN_ROOT}
 ```
 
 On session start, the MCP server should launch. Observables:
@@ -116,7 +116,7 @@ On session start, the MCP server should launch. Observables:
 
 > Open a fresh session:
 > ```
-> cc --plugin-dir /Users/caronex/.claude/dev-plugins/ii
+> cc --plugin-dir ${CLAUDE_PLUGIN_ROOT}
 > ```
 > 1. Run `/mcp`. Report: is `<server-name>` listed as connected?
 > 2. Ask: "<phrase that should cause the tool to be called>". Report: did the model call `mcp__<server>__<tool>`? Paste the tool call arguments.

@@ -7,8 +7,8 @@ description: Use when creating a new skill for the ii plugin, or when an existin
 
 A skill is a model-invoked technique: a `SKILL.md` file under `skills/<name>/` that Claude loads when its `description` matches the current task. Unlike commands (typed) or hooks (event-fired), skills are **retrieved by a classifier reading the description** — so the description is not advertising copy, it is a retrieval prompt.
 
-Plugin path: `/Users/caronex/.claude/dev-plugins/ii/`
-Skills live in: `/Users/caronex/.claude/dev-plugins/ii/skills/<name>/SKILL.md`
+Plugin path: `${CLAUDE_PLUGIN_ROOT}/`
+Skills live in: `${CLAUDE_PLUGIN_ROOT}/skills/<name>/SKILL.md`
 
 For deep skill mechanics also see `superpowers:writing-skills`. This skill is the ii-flavored, tune-focused companion.
 
@@ -21,7 +21,7 @@ For deep skill mechanics also see `superpowers:writing-skills`. This skill is th
 ## 1. Create
 
 **Always write to project scope.** Skills MUST be created at the absolute path:
-`/Users/caronex/.claude/dev-plugins/ii/skills/<kebab-name>/SKILL.md`
+`${CLAUDE_PLUGIN_ROOT}/skills/<kebab-name>/SKILL.md`
 
 Never write skills to user scope (`~/.claude/skills/`) or any other location. All skills belong in the ii plugin directory.
 
@@ -96,6 +96,25 @@ Every field below has a correct answer for a given skill. Defaults are not free.
 - `paths` — doubles as a determinism constraint: the skill cannot route on unrelated files.
 - `shell` — `bash` (default) or `powershell` for `!command` execution blocks. Set explicitly if the skill executes shell so cross-platform intent is clear.
 
+**Arguments** — use `$ARGUMENTS` to capture everything the user types after the skill name. In `!` blocks, split with `read -r FIRST REST <<< "$ARGUMENTS"` to get positional parts. `${1}` does NOT work in skills — only `$ARGUMENTS` and env vars resolve.
+
+**`!` execution block syntax** — shell commands run before the model's first turn. Two forms:
+
+Inline (single command, output replaces the marker):
+```
+!`git branch --show-current`
+```
+
+Multi-line block (all lines run as one shell script, output replaces the block):
+````
+```!
+git status --short
+node --version
+```
+````
+
+The output is inlined into the model's starting context — the model sees the result, not the command. Use for setup work that must happen before the first model turn (e.g. loading a pipeline state, running a validator). Do NOT use bare `!command` lines (no backticks) — that syntax does not execute.
+
 **Isolation — keep parent context clean:**
 - `context: fork` — run the skill in an isolated subagent. Use when the skill's intermediate work (exploration, verification, large search, noisy tool output) should not pollute the parent session. The result returns; the intermediate tokens stay in the fork.
 - `agent` — when `context: fork`, pick the subagent type: `general-purpose`, `Explore`, `Plan`, or a custom agent. Defaults to `general-purpose`; override when a specialized agent matches the work.
@@ -118,7 +137,7 @@ Every field below has a correct answer for a given skill. Defaults are not free.
 ## 2. Test locally
 
 ```bash
-cc --plugin-dir /Users/caronex/.claude/dev-plugins/ii
+cc --plugin-dir ${CLAUDE_PLUGIN_ROOT}
 ```
 
 Two things must be verified, in order:
@@ -142,7 +161,7 @@ If discovery fails, execution is irrelevant — fix discovery first.
 
 > Open a fresh session:
 > ```
-> cc --plugin-dir /Users/caronex/.claude/dev-plugins/ii
+> cc --plugin-dir ${CLAUDE_PLUGIN_ROOT}
 > ```
 > 1. Ask: "<phrase that should match>". Report: did Claude invoke the `<name>` skill? Paste the Skill tool call line.
 > 2. Ask: "<phrase that should NOT match>". Report: did Claude invoke it anyway?

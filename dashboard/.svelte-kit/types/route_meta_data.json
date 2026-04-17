@@ -5,10 +5,19 @@
 	"/api/events": [
 		"src/routes/api/events/+server.ts"
 	],
+	"/api/pipelines": [
+		"src/routes/api/pipelines/+server.ts"
+	],
+	"/api/pipelines/[name]": [
+		"src/routes/api/pipelines/[name]/+server.ts"
+	],
 	"/api/primitives": [
 		"src/routes/api/primitives/+server.ts"
 	],
 	"/api/primitives/[...key]": [
 		"src/routes/api/primitives/[...key]/+server.ts"
+	],
+	"/api/projects": [
+		"src/routes/api/projects/+server.ts"
 	]
 }

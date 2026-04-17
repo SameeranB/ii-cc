@@ -1,0 +1,9 @@
+version: 1
+maxSteps: 10
+steps:
+  - id: step_a
+    type: procedure
+    procedure: foo
+  - id: step_b
+    type: skill
+    skill: bar

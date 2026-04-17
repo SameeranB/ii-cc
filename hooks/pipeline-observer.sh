@@ -21,6 +21,11 @@ if [[ ! -f "$events_file" ]]; then
   exit 0
 fi
 
+# Task management calls are state mirrors, not step executions — never log them as pipeline events
+if [[ "$tool_name" =~ ^(TaskCreate|TaskUpdate|TaskList|TaskGet)$ ]]; then
+  exit 0
+fi
+
 # Get current step from state
 state_file=".ii/runs/${session_id}/state.json"
 current_step="unknown"
